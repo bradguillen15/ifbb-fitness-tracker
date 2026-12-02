@@ -42,7 +42,7 @@ export async function upsertSessionAction(input: unknown): Promise<void> {
 }
 
 export async function deleteSessionAction(id: unknown): Promise<void> {
-  await (await repository()).deleteSession(z.string().min(1).parse(id));
+  await (await repository()).deleteSession(z.string().min(1).max(64).parse(id));
 }
 
 export async function uploadGuestDataAction(input: unknown): Promise<GuestUploadResult> {

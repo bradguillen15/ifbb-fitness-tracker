@@ -259,6 +259,7 @@ export function SessionForm({
           id="notas-r"
           ref={notesRef}
           rows={3}
+          maxLength={1000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Cómo te sentiste, qué ajustar..."

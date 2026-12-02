@@ -3,32 +3,37 @@ import { isISODate } from "@/domain/dates";
 import { STATION_COUNT } from "@/domain/types";
 
 const isoDate = z.string().refine(isISODate, { message: "fecha inválida" });
+/** Upper bounds keep a hostile or buggy client from storing megabytes per row. */
+const id = z.string().min(1).max(64);
+const MAX_REPS = 999;
+const MAX_WEIGHT_KG = 500;
 const categoryId = z.enum(["bronce", "plata", "oro"]);
 
 export const resultSchema = z.object({
-  exerciseId: z.string().min(1),
-  name: z.string().min(1),
-  weightKg: z.number().nonnegative().nullable(),
-  reps: z.number().int().min(0).nullable(),
+  exerciseId: id,
+  name: z.string().min(1).max(120),
+  weightKg: z.number().nonnegative().max(MAX_WEIGHT_KG).nullable(),
+  reps: z.number().int().min(0).max(MAX_REPS).nullable(),
 });
 
 export const sessionSchema = z.object({
-  id: z.string().min(1),
+  id,
   date: isoDate,
   categoryId,
   type: z.enum(["training", "competition"]),
-  bodyWeightKg: z.number().positive().nullable(),
+  bodyWeightKg: z.number().positive().max(MAX_WEIGHT_KG).nullable(),
   results: z.array(resultSchema).length(STATION_COUNT),
-  totalReps: z.number().int().min(0),
+  totalReps: z.number().int().min(0).max(MAX_REPS * STATION_COUNT),
   complete: z.boolean(),
-  notes: z.string(),
+  notes: z.string().max(1000),
 });
 
 export const profileSchema = z.object({
-  name: z.string(),
+  // Empty for guests, whose profile has no name.
+  name: z.string().max(60),
   sex: z.enum(["male", "female"]),
   mainCategory: categoryId,
-  bodyWeights: z.array(z.object({ date: isoDate, kg: z.number().positive() })),
+  bodyWeights: z.array(z.object({ date: isoDate, kg: z.number().positive().max(MAX_WEIGHT_KG) })),
 });
 
 export const appDataSchema = z.object({
