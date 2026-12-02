@@ -6,7 +6,7 @@ interface TextFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement
 }
 
 const fieldClass =
-  "h-11 rounded-[10px] border bg-surface px-3 text-[14px] text-text font-[inherit]";
+  "h-11 rounded-[10px] border bg-surface px-3 lg:bg-bg text-[14px] text-text font-[inherit]";
 
 /** Labeled text input with an inline error, shared by the account forms. */
 export function TextField({ id, label, error, hint, className, ...input }: TextFieldProps) {

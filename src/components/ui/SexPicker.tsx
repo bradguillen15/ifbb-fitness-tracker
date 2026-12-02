@@ -26,7 +26,7 @@ export function SexPicker({ value, onChange, error }: SexPickerProps) {
             className={`pressable h-11 flex-1 rounded-[10px] border font-semibold ${
               value === option
                 ? "border-text bg-text text-bg"
-                : "hover-border border-border bg-surface text-text"
+                : "hover-border border-border bg-surface text-text lg:bg-bg"
             }`}
           >
             {label}

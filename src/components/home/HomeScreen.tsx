@@ -8,7 +8,6 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { TONE_CLASS } from "@/components/ui/tone";
-import { buildChart } from "@/domain/chart";
 import { CATEGORY_COLORS, CATEGORY_IDS, CATEGORY_LABELS } from "@/domain/catalog";
 import { formatDateEs, todayISO } from "@/domain/dates";
 import {
@@ -27,6 +26,9 @@ import {
 } from "@/domain/stats";
 import type { CategoryId } from "@/domain/types";
 import { useAppData, useCatalog } from "@/hooks/useAppData";
+
+const HEADER_CLASS =
+  "flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-5 lg:gap-y-4";
 
 const selectClass =
   "rounded-[10px] border border-border bg-bg px-2 text-text font-[inherit]";
@@ -60,17 +62,36 @@ export function HomeScreen() {
     return { list, deltas, bests, series, exDeltas };
   }, [ready, data.sessions, range, category, exerciseId]);
 
-  const header = (
+  const rangeSelect = (id: string) => (
     <>
-      <PageHeader title="Tu progreso" />
-      <GuestBanner />
+      <label htmlFor={id} className="sr-only">
+        Rango de tiempo
+      </label>
+      <select
+        id={id}
+        value={range}
+        onChange={(e) => setRange(e.target.value as RangeId)}
+        className={`${selectClass} h-11 text-[13px] hover-border lg:px-3 lg:text-[14px]`}
+      >
+        {RANGES.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.label}
+          </option>
+        ))}
+      </select>
     </>
   );
+
+  const title = <PageHeader title="Tu progreso" className="lg:order-1" />;
+  const banner = <GuestBanner className="lg:order-5 lg:basis-full" />;
 
   if (!ready || !catalog || !view) {
     return (
       <>
-        {header}
+        <div className={HEADER_CLASS}>
+          {title}
+          {banner}
+        </div>
         <LoadingBlock />
       </>
     );
@@ -79,15 +100,19 @@ export function HomeScreen() {
   if (data.sessions.length === 0) {
     return (
       <>
-        {header}
-        <section className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface px-6 py-10 text-center">
+        <div className={HEADER_CLASS}>
+          {title}
+          <RegisterButton placement="header" />
+          {banner}
+        </div>
+        <section className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface px-6 py-10 text-center lg:py-16">
           <p className="font-display m-0 text-[20px] font-bold">Aún no tienes sesiones</p>
-          <p className="m-0 max-w-[280px] text-[14px] text-muted">
+          <p className="m-0 max-w-[280px] text-[14px] text-muted lg:max-w-[360px]">
             Registra tu primera sesión del circuito y aquí verás cómo suben tus repeticiones.
           </p>
         </section>
-        <div className="flex-1" />
-        <RegisterButton />
+        <div className="flex-1 lg:hidden" />
+        <RegisterButton placement="bottom" />
       </>
     );
   }
@@ -98,25 +123,14 @@ export function HomeScreen() {
   const bestCategory = category === "all" ? last?.categoryId : category;
   const bestTotal = bestCategory ? bests.totalByCategory[bestCategory] : undefined;
 
-  const totalModel = buildChart(
-    list.map((s) => ({ value: s.totalReps, group: s.categoryId })),
-    336,
-    170,
-    46,
-    12,
-  );
+  const totalData = list.map((s) => ({ value: s.totalReps, group: s.categoryId }));
 
   const exLast = series[series.length - 1];
   const exDelta = exLast ? (exDeltas.get(exLast.session.id) ?? null) : null;
   const exBest = bests.byExercise[exerciseId];
   const exCategory = (exerciseId.split("-")[0] as CategoryId) ?? "bronce";
-  const exModel = buildChart(
-    series.map((p) => ({ value: p.reps, group: p.session.categoryId })),
-    336,
-    120,
-    36,
-    10,
-  );
+  const exData = series.map((p) => ({ value: p.reps, group: p.session.categoryId }));
+  const lastSessionDate = data.sessions.reduce((latest, s) => (s.date > latest ? s.date : latest), "");
 
   const exerciseOptions = catalog.categories.flatMap((c) =>
     c.exercises.map((e) => ({
@@ -127,19 +141,25 @@ export function HomeScreen() {
 
   return (
     <>
-      {header}
+      <div className={HEADER_CLASS}>
+        {title}
+        <CategoryPills
+          includeAll
+          compact
+          value={category}
+          onChange={(v) => setCategory(v)}
+          className="lg:order-2"
+        />
+        <div className="hidden lg:order-3 lg:ml-auto lg:block">{rangeSelect("rango-header")}</div>
+        <RegisterButton placement="header" />
+        {banner}
+      </div>
 
-      <CategoryPills
-        includeAll
-        value={category}
-        onChange={(v) => setCategory(v)}
-      />
-
-      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 lg:p-6">
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="m-0 text-[12px] text-muted">Repeticiones totales · última sesión</p>
-            <p className="font-display tnum mt-0.5 mb-0 text-[30px] font-bold">
+            <p className="font-display tnum mt-0.5 mb-0 text-[30px] font-bold lg:text-[38px]">
               {last ? `${last.totalReps} reps` : "-"}
             </p>
             {last && (
@@ -153,36 +173,22 @@ export function HomeScreen() {
               </p>
             )}
           </div>
-          <div>
-            <label htmlFor="rango-a" className="sr-only">
-              Rango de tiempo
-            </label>
-            <select
-              id="rango-a"
-              value={range}
-              onChange={(e) => setRange(e.target.value as RangeId)}
-              className={`${selectClass} h-11 text-[13px]`}
-            >
-              {RANGES.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <div className="lg:hidden">{rangeSelect("rango-a")}</div>
         </div>
 
         <LineChart
           key={`${category}-${range}-${list.length}`}
-          model={totalModel}
-          width={336}
+          data={totalData}
           height={170}
+          wideHeight={280}
+          top={46}
+          bottom={12}
           colorFor={(g) => CATEGORY_COLORS[g as CategoryId]}
           ariaLabel={`Gráfica de repeticiones totales por sesión. ${list.length} ${
             list.length === 1 ? "sesión" : "sesiones"
           } en el rango. Usa las flechas para recorrer los puntos.`}
           emptyText="No hay sesiones en este rango."
-          tipLimits={[70, 266]}
+          tipMargin={70}
           renderTip={(i) => (
             <span className="tnum">
               <strong>{list[i].totalReps} reps</strong> · {CATEGORY_LABELS[list[i].categoryId]}
@@ -208,7 +214,8 @@ export function HomeScreen() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:gap-6">
+      <section className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4 lg:p-6">
         <label htmlFor="ej-a" className="text-[12px] text-muted">
           Ver un ejercicio
         </label>
@@ -227,13 +234,15 @@ export function HomeScreen() {
 
         <LineChart
           key={`${exerciseId}-${range}-${series.length}`}
-          model={exModel}
-          width={336}
+          data={exData}
           height={120}
+          wideHeight={180}
+          top={36}
+          bottom={10}
           colorFor={() => CATEGORY_COLORS[exCategory]}
           ariaLabel="Gráfica de repeticiones del ejercicio elegido. Usa las flechas para recorrer los puntos."
           emptyText="Sin sesiones de este ejercicio en el rango."
-          tipLimits={[60, 276]}
+          tipMargin={60}
           renderTip={(i) => (
             <span className="tnum">
               <strong>{series[i].reps} reps</strong> · {formatDateEs(series[i].session.date)}
@@ -252,8 +261,35 @@ export function HomeScreen() {
         </div>
       </section>
 
-      <div className="flex-1" />
-      <RegisterButton />
+      <section className="hidden flex-col gap-1 rounded-2xl border border-border bg-surface p-6 lg:flex">
+        <h2 className="font-display m-0 mb-2 text-[18px] font-bold">Mejores marcas</h2>
+        <p className="m-0 mb-2 text-[12px] text-muted">Mejor total en una sesión completa</p>
+        {CATEGORY_IDS.map((id) => (
+          <div
+            key={id}
+            className="flex min-h-12 items-center gap-2.5 border-b text-[14px]"
+            style={{ borderBottomColor: "var(--divider-soft)" }}
+          >
+            <span className="size-2.5 rounded-full" style={{ background: CATEGORY_COLORS[id] }} />
+            <span className="flex-1">{CATEGORY_LABELS[id]}</span>
+            <span className="font-display tnum text-[20px] font-bold">
+              {bests.totalByCategory[id] ?? "-"}
+            </span>
+          </div>
+        ))}
+        <div className="flex min-h-12 items-center justify-between text-[14px]">
+          <span className="text-muted">Sesiones registradas</span>
+          <span className="tnum font-semibold">{data.sessions.length}</span>
+        </div>
+        <div className="flex min-h-12 items-center justify-between text-[14px]">
+          <span className="text-muted">Última sesión</span>
+          <span className="tnum font-semibold">{formatDateEs(lastSessionDate)}</span>
+        </div>
+      </section>
+      </div>
+
+      <div className="flex-1 lg:hidden" />
+      <RegisterButton placement="bottom" />
     </>
   );
 }
@@ -275,11 +311,16 @@ function Stat({
   );
 }
 
-function RegisterButton() {
+/** Full-width button at the bottom on phones; a compact button in the header on desktop. */
+function RegisterButton({ placement }: { placement: "header" | "bottom" }) {
+  const layout =
+    placement === "header"
+      ? "hidden h-12 rounded-xl px-5 text-[15px] lg:order-4 lg:flex"
+      : "h-14 rounded-2xl text-[16px] lg:hidden";
   return (
     <Link
       href="/registrar"
-      className="pressable flex h-14 items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg no-underline"
+      className={`pressable hover-accent flex items-center justify-center bg-accent font-bold text-bg no-underline ${layout}`}
     >
       + Registrar sesión
     </Link>

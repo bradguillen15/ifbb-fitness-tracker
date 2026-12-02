@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { SexPicker } from "@/components/ui/SexPicker";
+import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { TextField } from "@/components/ui/TextField";
 import type { CategoryId, Sex } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
@@ -63,9 +64,9 @@ export function RegisterScreen() {
   };
 
   return (
-    <>
+    <NarrowPage>
       <PageHeader title="Crear cuenta" />
-      <form onSubmit={submit} className="flex flex-1 flex-col gap-4" noValidate>
+      <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS}`} noValidate>
         <TextField
           id="nombre-r"
           label="Nombre"
@@ -128,7 +129,7 @@ export function RegisterScreen() {
         <button
           type="submit"
           disabled={pending}
-          className="pressable flex h-14 items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg disabled:opacity-50"
+          className="pressable flex h-14 items-center justify-center rounded-2xl hover-accent bg-accent text-[16px] font-bold text-bg disabled:opacity-50"
         >
           {pending ? "Creando cuenta…" : "Crear cuenta"}
         </button>
@@ -139,6 +140,6 @@ export function RegisterScreen() {
           </Link>
         </p>
       </form>
-    </>
+    </NarrowPage>
   );
 }

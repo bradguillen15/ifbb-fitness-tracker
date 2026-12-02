@@ -1,20 +1,30 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { clamp, nearestPointIndex, type ChartModel } from "@/domain/chart";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { buildChart, clamp, nearestPointIndex, type ChartInputPoint } from "@/domain/chart";
+
+/** Width used for the first render, before the container is measured (a phone column). */
+const INITIAL_WIDTH = 336;
+/** From this container width up the chart uses `wideHeight`. */
+const WIDE_FROM = 480;
 
 interface LineChartProps {
-  model: ChartModel;
-  width: number;
+  data: readonly ChartInputPoint[];
+  /** Chart height in px at phone widths. */
   height: number;
+  /** Height in px once the container is wide (desktop cards). Defaults to `height`. */
+  wideHeight?: number;
+  /** Space above the highest tick and below the lowest point, in px (chart layout). */
+  top: number;
+  bottom: number;
   /** Maps a segment/point group to its stroke color. */
   colorFor: (group: string) => string;
   ariaLabel: string;
   emptyText: string;
   /** Tooltip body for the point at `index`. */
   renderTip: (index: number) => React.ReactNode;
-  /** Horizontal limits (in chart units) that keep the tooltip inside the card. */
-  tipLimits: [min: number, max: number];
+  /** Minimum distance (px) between the tooltip's center and either chart edge. */
+  tipMargin: number;
 }
 
 interface TipState {
@@ -26,22 +36,46 @@ interface TipState {
 }
 
 /**
- * Hand-written SVG line chart. Pointer scrubbing snaps to the nearest point
- * across the whole chart width. No line-draw animation (design review #5).
- * Mount it with a `key` that changes with its data so tooltip state resets.
+ * Hand-written SVG line chart sized to its container: it measures its own width and
+ * lays the chart out in real pixels, so text and dots never stretch. Pointer scrubbing
+ * snaps to the nearest point across the whole chart width. No line-draw animation
+ * (design review #5). Mount it with a `key` that changes with its data so tooltip state resets.
  */
 export function LineChart({
-  model,
-  width,
-  height,
+  data,
+  height: baseHeight,
+  wideHeight,
+  top,
+  bottom,
   colorFor,
   ariaLabel,
   emptyText,
   renderTip,
-  tipLimits,
+  tipMargin,
 }: LineChartProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const [width, setWidth] = useState(INITIAL_WIDTH);
   const [tip, setTip] = useState<TipState>({ active: null, display: null, instant: false });
+
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => {
+      const next = Math.round(el.clientWidth);
+      if (next > 0) setWidth(next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const height = width >= WIDE_FROM && wideHeight ? wideHeight : baseHeight;
+  const model = useMemo(
+    () => buildChart(data, width, height, top, bottom),
+    [data, width, height, top, bottom],
+  );
   const { points } = model;
   const lastIndex = points.length - 1;
 
@@ -70,10 +104,10 @@ export function LineChart({
   };
 
   const displayIndex = tip.display !== null && tip.display <= lastIndex ? tip.display : null;
-  const tipX = displayIndex !== null ? clamp(points[displayIndex].x, ...tipLimits) : 0;
+  const tipX = displayIndex !== null ? clamp(points[displayIndex].x, tipMargin, Math.max(tipMargin, width - tipMargin)) : 0;
 
   return (
-    <div className="relative" style={{ aspectRatio: `${width} / ${height}` }}>
+    <div ref={wrapRef} className="relative w-full" style={{ height }}>
       <div
         className="chart-tip pointer-events-none absolute top-0 z-[2] whitespace-nowrap rounded-lg bg-text px-2.5 py-1.5 text-[12px] leading-snug text-bg"
         style={{ left: `${(tipX / width) * 100}%` }}
@@ -96,7 +130,7 @@ export function LineChart({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="block h-full w-full touch-pan-y select-none"
+        className="block h-full w-full touch-pan-y select-none rounded-lg"
         role="img"
         aria-label={ariaLabel}
         tabIndex={points.length ? 0 : -1}

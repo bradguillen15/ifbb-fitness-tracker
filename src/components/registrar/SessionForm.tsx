@@ -123,7 +123,13 @@ export function SessionForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-4" noValidate>
+    <form
+      onSubmit={handleSubmit}
+      className="flex flex-1 flex-col gap-4 lg:grid lg:flex-none lg:grid-cols-[minmax(320px,400px)_1fr] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-8"
+      noValidate
+    >
+      {/* Phones: a plain stack. Desktop: left column (details) beside the stations. */}
+      <div className="contents lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-4">
       <div className="grid grid-cols-2 gap-2.5">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="fecha-r" className="text-[12px] text-muted">
@@ -168,14 +174,15 @@ export function SessionForm({
             : `Pesos para ${SEX_LABEL[sex]}, según tu perfil`}
         </span>
       </div>
+      </div>
 
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul className="m-0 flex list-none flex-col gap-2 p-0 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:gap-3">
         {rows.map((row, i) => {
           const value = reps[i];
           return (
             <li
               key={row.id}
-              className="flex items-center gap-2.5 rounded-[14px] border border-border bg-surface px-3 py-2.5"
+              className="flex items-center gap-2.5 rounded-[14px] border border-border bg-surface px-3 py-2.5 lg:gap-4 lg:px-5 lg:py-3.5"
             >
               <span className="flex size-[26px] flex-none items-center justify-center rounded-full bg-bg text-[12px] font-semibold text-muted">
                 {i + 1}
@@ -228,7 +235,8 @@ export function SessionForm({
         })}
       </ul>
 
-      <div className="rounded-[14px] border border-border bg-surface px-4 py-3.5">
+      <div className="contents lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:flex lg:flex-col lg:gap-4 lg:self-start lg:sticky lg:top-8">
+      <div className="rounded-[14px] border border-border bg-surface px-4 py-3.5 lg:order-2">
         <div className="flex items-center justify-between">
           <span className="text-[14px] text-muted">Total</span>
           <span className="font-display tnum text-[28px] font-bold" aria-live="polite">
@@ -243,7 +251,7 @@ export function SessionForm({
         )}
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5 lg:order-1">
         <label htmlFor="notas-r" className="text-[12px] text-muted">
           Notas (opcional)
         </label>
@@ -259,26 +267,28 @@ export function SessionForm({
       </div>
 
       {error && (
-        <p role="alert" className="m-0 text-[13px] text-negative">
+        <p role="alert" className="m-0 text-[13px] text-negative lg:order-3">
           {error}
         </p>
       )}
 
-      <div className="flex-1" />
-      <div className="flex gap-2.5">
+      <div className="flex-1 lg:hidden" />
+      <div className="flex gap-2.5 lg:order-4">
         <Link
           href={cancelHref}
-          className="pressable hover-border flex h-14 flex-1 items-center justify-center rounded-2xl border border-border font-semibold text-text no-underline"
+          className="pressable hover-border flex h-14 flex-1 items-center justify-center rounded-2xl border border-border font-semibold text-text no-underline lg:h-12 lg:rounded-xl"
         >
           Cancelar
         </Link>
         <button
           type="submit"
           disabled={saving}
-          className="pressable flex h-14 flex-[2] items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg disabled:opacity-60"
+          className="pressable hover-accent flex h-14 flex-[2] items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg disabled:opacity-60 lg:h-12 lg:rounded-xl"
         >
           {mode === "edit" ? "Guardar cambios" : "Guardar sesión"}
         </button>
+      </div>
+
       </div>
 
       <ConfirmDialog

@@ -57,7 +57,7 @@ export function ConfirmDialog({
         <button
           type="button"
           onClick={onConfirm}
-          className="pressable h-12 flex-1 rounded-xl bg-accent font-bold text-bg"
+          className="pressable hover-accent h-12 flex-1 rounded-xl bg-accent font-bold text-bg"
         >
           {confirmLabel}
         </button>

@@ -6,6 +6,7 @@ import { signIn } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { TextField } from "@/components/ui/TextField";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -50,9 +51,9 @@ export function LoginScreen() {
   };
 
   return (
-    <>
+    <NarrowPage>
       <PageHeader title="Ingresar" />
-      <form onSubmit={submit} className="flex flex-1 flex-col gap-4" noValidate>
+      <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS}`} noValidate>
         <TextField
           id="correo-i"
           label="Correo"
@@ -79,7 +80,7 @@ export function LoginScreen() {
         <button
           type="submit"
           disabled={pending}
-          className="pressable flex h-14 items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg disabled:opacity-50"
+          className="pressable flex h-14 items-center justify-center rounded-2xl hover-accent bg-accent text-[16px] font-bold text-bg disabled:opacity-50"
         >
           {pending ? "Ingresando…" : "Ingresar"}
         </button>
@@ -90,6 +91,6 @@ export function LoginScreen() {
           </Link>
         </p>
       </form>
-    </>
+    </NarrowPage>
   );
 }

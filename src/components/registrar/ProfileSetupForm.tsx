@@ -24,7 +24,7 @@ export function ProfileSetupForm({ onSave }: { onSave: (profile: Profile) => Pro
   return (
     <form
       onSubmit={submit}
-      className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-4"
+      className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-4 lg:mx-auto lg:w-full lg:max-w-[480px] lg:p-8"
     >
       <div>
         <p className="font-display m-0 text-[18px] font-bold">Antes de empezar</p>
@@ -71,7 +71,7 @@ export function ProfileSetupForm({ onSave }: { onSave: (profile: Profile) => Pro
       <button
         type="submit"
         disabled={!sex || saving}
-        className="pressable h-12 rounded-xl bg-accent font-bold text-bg disabled:opacity-50"
+        className="pressable hover-accent h-12 rounded-xl bg-accent font-bold text-bg disabled:opacity-50"
       >
         Continuar
       </button>

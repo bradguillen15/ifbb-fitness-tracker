@@ -90,6 +90,12 @@ body {
   .hover-border:hover:not(:disabled) {
     border-color: var(--text-muted);
   }
+  .hover-bright:hover:not(:disabled) {
+    filter: brightness(1.18);
+  }
+  .hover-accent:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
 }
 
 :focus-visible {

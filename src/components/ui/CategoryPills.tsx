@@ -19,6 +19,9 @@ interface CategoryPillsProps {
   size?: "md" | "lg";
   disabled?: boolean;
   ariaLabel?: string;
+  /** From lg up, pills hug their label instead of sharing the row (toolbars). */
+  compact?: boolean;
+  className?: string;
 }
 
 export function CategoryPills({
@@ -28,6 +31,8 @@ export function CategoryPills({
   size = "md",
   disabled = false,
   ariaLabel = "Categoría",
+  compact = false,
+  className = "",
 }: CategoryPillsProps) {
   const options: { id: Value; label: string }[] = [
     ...(includeAll ? [{ id: "all" as const, label: "Todas" }] : []),
@@ -36,7 +41,7 @@ export function CategoryPills({
   const sizeClass = size === "lg" ? "h-11 rounded-[22px] text-[14px]" : "h-11 rounded-[20px] text-[13px]";
 
   return (
-    <div role="group" aria-label={ariaLabel} className="flex gap-2">
+    <div role="group" aria-label={ariaLabel} className={`flex gap-2 ${className}`}>
       {options.map((option) => {
         const on = value === option.id;
         const color = COLOR[option.id];
@@ -48,7 +53,7 @@ export function CategoryPills({
             disabled={disabled}
             aria-pressed={on}
             onClick={() => onChange(option.id)}
-            className={`pressable flex-1 border font-semibold disabled:opacity-50 ${sizeClass}`}
+            className={`pressable hover-bright flex-1 border font-semibold disabled:opacity-50 ${compact ? "lg:min-w-[92px] lg:flex-none lg:px-5" : ""} ${sizeClass}`}
             style={{
               borderColor,
               background: on ? color : "transparent",

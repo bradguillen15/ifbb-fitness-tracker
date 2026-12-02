@@ -5,12 +5,13 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
+import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { formatDateEs, todayISO } from "@/domain/dates";
 import type { BodyWeightEntry, CategoryId, Profile, Sex } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
 
 const fieldClass =
-  "h-11 rounded-[10px] border border-border bg-surface px-3 text-[14px] text-text font-[inherit]";
+  "h-11 rounded-[10px] border border-border bg-surface px-3 lg:bg-bg text-[14px] text-text font-[inherit]";
 
 function parseKg(raw: string): number | null {
   const n = Number(raw.replace(",", "."));
@@ -29,14 +30,14 @@ export function PerfilScreen() {
   }
   // Remount the form if the stored profile changes underneath it.
   return (
-    <>
+    <NarrowPage>
       <PageHeader title="Perfil" />
       <ProfileForm
         key={data.profile ? JSON.stringify(data.profile) : "none"}
         profile={data.profile}
         onSave={(p) => store.saveProfile(p)}
       />
-    </>
+    </NarrowPage>
   );
 }
 
@@ -93,7 +94,7 @@ function ProfileForm({
   const sortedWeights = [...weights].sort((a, b) => (a.date < b.date ? 1 : -1));
 
   return (
-    <form onSubmit={submit} className="flex flex-1 flex-col gap-4" noValidate>
+    <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS}`} noValidate>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="nombre-p" className="text-[12px] text-muted">
           Nombre
@@ -124,7 +125,7 @@ function ProfileForm({
               className={`pressable h-11 flex-1 rounded-[10px] border font-semibold ${
                 sex === value
                   ? "border-text bg-text text-bg"
-                  : "hover-border border-border bg-surface text-text"
+                  : "hover-border border-border bg-surface text-text lg:bg-bg"
               }`}
             >
               {label}
@@ -145,9 +146,9 @@ function ProfileForm({
         />
       </div>
 
-      <section className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
+      <section className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4 lg:bg-bg">
         <p className="font-display m-0 text-[16px] font-bold">Peso corporal</p>
-        <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="peso-p" className="text-[12px] text-muted">
               Peso (kg)
@@ -164,7 +165,7 @@ function ProfileForm({
                 }
               }}
               placeholder="72.5"
-              className={`${fieldClass} tnum bg-bg`}
+              className={`${fieldClass} tnum w-full min-w-0 bg-bg lg:bg-surface`}
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -176,13 +177,13 @@ function ProfileForm({
               type="date"
               value={weightDate}
               onChange={(e) => setWeightDate(e.target.value)}
-              className={`${fieldClass} bg-bg px-2`}
+              className={`${fieldClass} w-full min-w-0 bg-bg px-2 lg:bg-surface`}
             />
           </div>
           <button
             type="button"
             onClick={addWeight}
-            className="pressable h-11 rounded-[10px] bg-accent px-4 font-bold text-bg"
+            className="pressable hover-accent h-11 rounded-[10px] bg-accent px-4 font-bold text-bg"
           >
             Añadir
           </button>
@@ -226,7 +227,7 @@ function ProfileForm({
       <div className="flex-1" />
       <button
         type="submit"
-        className="pressable flex h-14 items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg"
+        className="pressable hover-accent flex h-14 items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg"
       >
         Guardar perfil
       </button>

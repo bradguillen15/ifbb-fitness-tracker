@@ -84,14 +84,16 @@ export function HistorialScreen() {
 
   return (
     <>
-      <PageHeader title="Historial" />
-      <CategoryPills includeAll value={category} onChange={setCategory} />
-      <p className="m-0 text-[12px] text-muted">
+      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-6">
+        <PageHeader title="Historial" />
+        <CategoryPills includeAll compact value={category} onChange={setCategory} />
+      </div>
+      <p className="m-0 text-[12px] text-muted lg:text-[13px]">
         {rows.length === 0
           ? "No hay sesiones en esta categoría."
           : `${rows.length} ${rows.length === 1 ? "sesión" : "sesiones"}, de la más reciente a la más vieja`}
       </p>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul className="m-0 flex list-none flex-col gap-2 p-0 lg:gap-3">
         {rows.map((session) => (
           <SessionCard
             key={session.id}
@@ -130,7 +132,7 @@ function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardPr
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={panelId}
-        className="pressable hover-surface flex min-h-[60px] w-full items-center gap-3 border-none bg-transparent px-3.5 py-2.5 text-left text-text"
+        className="pressable hover-surface flex min-h-[60px] w-full items-center gap-3 border-none bg-transparent px-3.5 py-2.5 text-left text-text lg:min-h-[72px] lg:gap-4 lg:px-6"
       >
         <span
           className="size-2.5 flex-none rounded-full"
@@ -157,8 +159,9 @@ function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardPr
       {open && (
         <div
           id={panelId}
-          className="fade-in flex flex-col border-t border-border px-3.5 pt-1 pb-3.5"
+          className="fade-in flex flex-col border-t border-border px-3.5 pt-1 pb-3.5 lg:px-6 lg:pt-3 lg:pb-4"
         >
+          <div className="flex flex-col lg:grid lg:grid-cols-3 lg:gap-x-8">
           {session.results.map((result, i) => (
             <div
               key={result.exerciseId}
@@ -172,6 +175,7 @@ function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardPr
               <span className="tnum font-semibold">{result.reps ?? "—"}</span>
             </div>
           ))}
+          </div>
           {session.notes && (
             <p className="mt-2.5 mb-0 text-[13px] whitespace-pre-wrap text-muted">
               {session.notes}
