@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { exportReminder } from "@/domain/reminder";
 import { useAppData } from "@/hooks/useAppData";
-import { showComingSoon } from "@/lib/toasts";
+import { useAuth } from "@/hooks/useAuth";
 
 const REMINDER_TEXT = {
   never: "Aún no exportas tus datos. Descarga una copia para no perderlos.",
@@ -12,6 +12,9 @@ const REMINDER_TEXT = {
 
 export function GuestBanner() {
   const { ready, data } = useAppData();
+  const auth = useAuth();
+  // Signed-in data lives in the database, so the browser-only warning does not apply.
+  if (auth.status !== "guest") return null;
   const reminder = ready ? exportReminder(data) : null;
 
   return (
@@ -29,13 +32,12 @@ export function GuestBanner() {
       >
         Exportar
       </Link>
-      <button
-        type="button"
-        onClick={showComingSoon}
-        className="pressable inline-flex min-h-11 items-center font-semibold text-text"
+      <Link
+        href="/registro"
+        className="pressable inline-flex min-h-11 items-center font-semibold text-text no-underline"
       >
         Crear cuenta
-      </button>
+      </Link>
     </div>
   );
 }

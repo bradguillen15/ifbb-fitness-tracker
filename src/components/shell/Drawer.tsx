@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { signOut } from "next-auth/react";
 import { useEffect, useRef } from "react";
-import { showComingSoon } from "@/lib/toasts";
+import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
 import { useDrawer } from "./DrawerContext";
 
 const MAIN_LINKS = [
@@ -23,6 +25,8 @@ const FOCUSABLE = "a[href], button:not([disabled])";
 export function Drawer() {
   const { isOpen, close } = useDrawer();
   const pathname = usePathname();
+  const router = useRouter();
+  const auth = useAuth();
   const panelRef = useRef<HTMLElement>(null);
 
   // Focus moves into the drawer on open; the context returns it on close.
@@ -76,6 +80,16 @@ export function Drawer() {
     </Link>
   );
 
+  const logout = async () => {
+    await signOut({ redirect: false });
+    close({ restoreFocus: false });
+    router.push("/");
+    toast("Sesión cerrada");
+  };
+
+  const accountButtonClass =
+    "pressable hover-border flex min-h-12 items-center justify-center rounded-[10px] border font-semibold text-text no-underline";
+
   return (
     <div
       className="drawer-root pointer-events-none fixed inset-y-0 left-1/2 z-40 w-full max-w-[480px] -translate-x-1/2 overflow-hidden data-[open=true]:pointer-events-auto"
@@ -93,14 +107,38 @@ export function Drawer() {
           <div className="my-2.5 h-px bg-border" />
           {DATA_LINKS.map(renderLink)}
           <div className="flex-1" />
-          <button
-            type="button"
-            onClick={showComingSoon}
-            className="pressable flex min-h-12 flex-col items-center justify-center rounded-[10px] border border-accent font-semibold text-text"
-          >
-            Crear cuenta
-            <span className="text-[11px] font-normal text-muted">Próximamente</span>
-          </button>
+          {auth.status === "user" ? (
+            <div className="flex flex-col gap-2">
+              <div className="px-2">
+                <p className="m-0 truncate text-[14px] font-semibold">{auth.user.name}</p>
+                <p className="m-0 truncate text-[12px] text-muted">{auth.user.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className={`${accountButtonClass} border-border`}
+              >
+                Cerrar sesión
+              </button>
+            </div>
+          ) : auth.status === "guest" ? (
+            <div className="flex flex-col gap-2">
+              <Link
+                href="/registro"
+                className={`${accountButtonClass} border-accent`}
+                onClick={() => close({ restoreFocus: false })}
+              >
+                Crear cuenta
+              </Link>
+              <Link
+                href="/ingresar"
+                className={`${accountButtonClass} border-border`}
+                onClick={() => close({ restoreFocus: false })}
+              >
+                Ingresar
+              </Link>
+            </div>
+          ) : null}
         </nav>
         <button
           type="button"
