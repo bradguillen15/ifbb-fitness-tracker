@@ -45,7 +45,7 @@ Mode: off (no project or session configuration). Ordinary checks: `pnpm lint`, `
 - [x] T3 (7b9b4a0) App shell: side menu drawer, guest banner, toasts. Route: delegated
 - [x] T4 (9446e9d) Registrar sesión (create + edit). Route: delegated
 - [ ] T5 Home with total and per-exercise charts. Route: delegated
-- [ ] T6 Historial with expand, edit, delete + undo. Route: delegated
+- [x] T6 Historial with expand, edit, delete + undo. Route: delegated
 - [ ] T7 Perfil (local), Exportar, Importar pages + export reminder. Route: delegated
 
 ## Acceptance criteria
