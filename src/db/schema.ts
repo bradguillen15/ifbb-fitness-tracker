@@ -46,16 +46,15 @@ export const exercises = sqliteTable(
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
-  username: text("username").notNull().unique(),
   email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
+  /** Null for accounts created through Google: they cannot sign in with a password. */
+  passwordHash: text("password_hash"),
   role: text("role", { enum: ["competitor", "admin"] })
     .notNull()
     .default("competitor"),
-  sex: text("sex", { enum: ["male", "female"] }).notNull(),
-  mainCategory: text("main_category")
-    .notNull()
-    .references(() => categories.id),
+  /** Null until the user completes the profile setup (first session). */
+  sex: text("sex", { enum: ["male", "female"] }),
+  mainCategory: text("main_category").references(() => categories.id),
   /** ISO date, optional and private by default. */
   birthDate: text("birth_date"),
   heightCm: real("height_cm"),

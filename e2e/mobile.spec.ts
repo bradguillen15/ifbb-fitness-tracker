@@ -55,28 +55,39 @@ test.describe("accounts", () => {
   test("registers a new account and signs in", async ({ page }) => {
     const stamp = Date.now();
     await gotoReady(page, "/registro");
-    await page.getByLabel("Nombre").fill("Ana E2E");
-    await page.getByLabel("Usuario").fill(`ana_${stamp}`);
+    await expect(page.getByLabel("Usuario")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Mujer" })).toHaveCount(0);
     await page.getByLabel("Correo").fill(`ana.${stamp}@e2e.test`);
     await page.getByLabel("Contraseña").fill("e2e-password-1");
-    await page.getByRole("button", { name: "Mujer" }).click();
-    await page.getByRole("button", { name: "Plata" }).click();
     await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
 
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toHaveCount(0);
     await openMenu(page);
-    await expect(page.getByRole("navigation", { name: "Menú principal" }).getByText("Ana E2E")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Menú principal" }).getByText(`ana.${stamp}`, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
+  });
+
+  test("a new account is asked for sex and category before logging a session", async ({ page }) => {
+    const stamp = Date.now();
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Correo").fill(`beto.${stamp}@e2e.test`);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await gotoReady(page, "/registrar");
+    await expect(page.getByText("Antes de empezar")).toBeVisible();
+    await logSession(page, "e2e-new-account-session");
+
+    await gotoReady(page, "/historial");
+    await expect(page.getByText("e2e-new-account-session")).toBeVisible();
   });
 
   test("rejects a duplicate email in Spanish", async ({ page }) => {
     await gotoReady(page, "/registro");
-    await page.getByLabel("Nombre").fill("Otra Persona");
-    await page.getByLabel("Usuario").fill(`otra_${Date.now()}`);
     await page.getByLabel("Correo").fill("atleta@demo.local");
     await page.getByLabel("Contraseña").fill("e2e-password-1");
-    await page.getByRole("button", { name: "Hombre" }).click();
     await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
 
     await expect(page.getByText("Ya existe una cuenta con este correo.")).toBeVisible();

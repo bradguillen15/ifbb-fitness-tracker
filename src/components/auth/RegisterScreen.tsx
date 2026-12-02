@@ -6,11 +6,8 @@ import { signIn } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { CategoryPills } from "@/components/ui/CategoryPills";
-import { SexPicker } from "@/components/ui/SexPicker";
 import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { TextField } from "@/components/ui/TextField";
-import type { CategoryId, Sex } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
 import { registerAction } from "@/server/actions/register";
 import type { RegisterFieldErrors } from "@/server/auth/register";
@@ -18,12 +15,8 @@ import type { RegisterFieldErrors } from "@/server/auth/register";
 export function RegisterScreen() {
   const router = useRouter();
   const auth = useAuth();
-  const [name, setName] = useState("");
-  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [sex, setSex] = useState<Sex | null>(null);
-  const [mainCategory, setMainCategory] = useState<CategoryId>("bronce");
   const [errors, setErrors] = useState<RegisterFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -39,7 +32,7 @@ export function RegisterScreen() {
     setErrors({});
     setFormError(null);
     try {
-      const result = await registerAction({ name, username, email, password, sex, mainCategory });
+      const result = await registerAction({ email, password });
       if (!result.ok) {
         setErrors(result.fieldErrors);
         return;
@@ -68,25 +61,6 @@ export function RegisterScreen() {
       <PageHeader title="Crear cuenta" />
       <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS}`} noValidate>
         <TextField
-          id="nombre-r"
-          label="Nombre"
-          autoComplete="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          error={errors.name}
-        />
-        <TextField
-          id="usuario-r"
-          label="Usuario"
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          error={errors.username}
-          hint="Letras minúsculas, números o guion bajo."
-        />
-        <TextField
           id="correo-r"
           label="Correo"
           type="email"
@@ -106,20 +80,6 @@ export function RegisterScreen() {
           error={errors.password}
           hint="Mínimo 8 caracteres."
         />
-        <SexPicker value={sex} onChange={setSex} error={errors.sex} />
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[12px] text-muted">Categoría principal</span>
-          <CategoryPills
-            size="lg"
-            value={mainCategory}
-            onChange={(v) => v !== "all" && setMainCategory(v)}
-          />
-          {errors.mainCategory && (
-            <span role="alert" className="text-[12px] text-negative">
-              {errors.mainCategory}
-            </span>
-          )}
-        </div>
         {formError && (
           <p role="alert" className="m-0 text-[13px] text-negative">
             {formError}

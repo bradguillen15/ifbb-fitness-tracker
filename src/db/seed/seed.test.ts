@@ -59,7 +59,7 @@ describe("seedDatabase", () => {
     ]);
     const admin = rows.find((u) => u.email === "admin@demo.local");
     expect(admin?.role).toBe("admin");
-    expect(await verifyPassword(DEMO_PASSWORD, admin!.passwordHash)).toBe(true);
+    expect(await verifyPassword(DEMO_PASSWORD, admin!.passwordHash!)).toBe(true);
   });
 
   it("gives the athlete a Bronce to Plata history with snapshots", async () => {

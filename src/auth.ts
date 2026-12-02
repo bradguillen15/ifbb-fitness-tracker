@@ -24,7 +24,8 @@ export const { handlers, auth } = NextAuth({
         if (!parsed.success) return null;
 
         const user = await findUserByEmail(getDb(), parsed.data.email);
-        if (!user) return null;
+        // Google-only accounts have no password hash and cannot sign in this way.
+        if (!user?.passwordHash) return null;
         if (!(await verifyPassword(parsed.data.password, user.passwordHash))) return null;
 
         return { id: user.id, name: user.name, email: user.email, role: user.role };

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { catalog } from "@/data/catalog";
-import { sessions, stationResults, weightEntries } from "@/db/schema";
+import { sessions, stationResults, users, weightEntries } from "@/db/schema";
 import { seedDatabase } from "@/db/seed/seed";
 import { getCategory } from "@/domain/catalog";
 import { createSession } from "@/domain/session";
@@ -121,6 +121,27 @@ describe("DbRepository", () => {
       expect(after.mainCategory).toBe("plata");
       expect(after.bodyWeights).toEqual([{ date: "2026-12-01", kg: 60.5 }]);
       expect((await a.load()).profile?.bodyWeights).toHaveLength(3);
+    });
+  });
+
+  describe("account without a profile", () => {
+    it("loads a null profile until sex and category are saved, keeping the account name", async () => {
+      await temp.db.insert(users).values({
+        id: "fresh-user",
+        name: "fresh.user",
+        email: "fresh.user@e2e.test",
+        passwordHash: null,
+      });
+      const fresh = new DbRepository(temp.db, "fresh-user");
+      expect((await fresh.load()).profile).toBeNull();
+
+      await fresh.saveProfile({ name: "", sex: "female", mainCategory: "oro", bodyWeights: [] });
+      expect((await fresh.load()).profile).toEqual({
+        name: "fresh.user",
+        sex: "female",
+        mainCategory: "oro",
+        bodyWeights: [],
+      });
     });
   });
 

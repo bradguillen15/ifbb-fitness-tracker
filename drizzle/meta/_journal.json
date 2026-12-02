@@ -15,6 +15,13 @@
       "when": 1796226552089,
       "tag": "0001_slimy_fabian_cortez",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796238259702,
+      "tag": "0002_signup_email_only",
+      "breakpoints": true
     }
   ]
 }

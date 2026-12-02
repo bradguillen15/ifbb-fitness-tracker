@@ -100,14 +100,21 @@ export class DbRepository implements Repository {
       resultsBySession.set(row.sessionId, list);
     }
 
+    // Without sex and category (new accounts) there is no profile yet: the app
+    // then shows the profile setup, exactly like a guest's first session.
+    const profile: Profile | null =
+      user.sex && user.mainCategory
+        ? {
+            name: user.name,
+            sex: user.sex,
+            mainCategory: user.mainCategory as CategoryId,
+            bodyWeights: weights,
+          }
+        : null;
+
     return {
       ...EMPTY_APP_DATA,
-      profile: {
-        name: user.name,
-        sex: user.sex,
-        mainCategory: user.mainCategory as CategoryId,
-        bodyWeights: weights,
-      },
+      profile,
       sessions: sessionRows.map((row) => ({
         id: row.id,
         date: row.date,

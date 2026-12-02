@@ -5,7 +5,6 @@ export const DEMO_PASSWORD = "password";
 export interface DemoUser {
   id: string;
   name: string;
-  username: string;
   email: string;
   role: "competitor" | "admin";
   sex: Sex;
@@ -27,7 +26,6 @@ export const DEMO_USERS: DemoUser[] = [
   {
     id: "demo-admin",
     name: "Admin Demo",
-    username: "admin",
     email: "admin@demo.local",
     role: "admin",
     sex: "male",
@@ -38,7 +36,6 @@ export const DEMO_USERS: DemoUser[] = [
   {
     id: "demo-atleta",
     name: "Atleta Demo",
-    username: "atleta",
     email: "atleta@demo.local",
     role: "competitor",
     sex: "male",
@@ -70,7 +67,6 @@ export const DEMO_USERS: DemoUser[] = [
   {
     id: "demo-atleta2",
     name: "Atleta Dos",
-    username: "atleta2",
     email: "atleta2@demo.local",
     role: "competitor",
     sex: "female",
