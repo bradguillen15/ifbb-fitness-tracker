@@ -44,7 +44,7 @@ Mode: off (no project or session configuration). Ordinary checks: `pnpm lint`, `
 - [x] T2 (17c9799) Domain: types, catalog data + `/api/catalog`, stats (range filter, deltas, bests), localStorage repository, export/import schema (zod) with tests. Route: delegated
 - [x] T3 (7b9b4a0) App shell: side menu drawer, guest banner, toasts. Route: delegated
 - [x] T4 (9446e9d) Registrar sesión (create + edit). Route: delegated
-- [ ] T5 Home with total and per-exercise charts. Route: delegated
+- [x] T5 (4d6cf7d) Home with total and per-exercise charts. Route: delegated
 - [x] T6 (1e9fe8a) Historial with expand, edit, delete + undo. Route: delegated
 - [x] T7 (6a4ba7e) Perfil (local), Exportar, Importar pages + export reminder. Route: delegated
 
