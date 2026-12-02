@@ -1,36 +1,82 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fitness Challenge Tracker
 
-## Getting Started
+App web móvil para registrar sesiones del circuito IFBB Fitness Challenge (Bronce, Plata, Oro) y ver el progreso. Funciona sin cuenta (datos en el navegador) o con cuenta (datos en base de datos).
 
-First, run the development server:
+Stack: Next.js 16, Auth.js v5 (credenciales), Drizzle ORM + libsql (SQLite local o Turso), Vitest y Playwright.
+
+## Desarrollo local
+
+Requisitos: Node 20+ y pnpm.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
+pnpm dev:local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`pnpm dev:local` crea (o reutiliza) `ifbb-local.db`, aplica las migraciones, siembra el catálogo y los usuarios demo, y arranca `next dev` contra esa base. No necesita credenciales de Turso ni de ningún servicio externo, y no toca la base en la nube.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Usuarios demo (contraseña `password`):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Correo | Rol | Notas |
+| --- | --- | --- |
+| `admin@demo.local` | admin | Hombre, Oro |
+| `atleta@demo.local` | competidor | Hombre, Plata, historial Bronce a Plata |
+| `atleta2@demo.local` | competidor | Mujer, Bronce, pocas sesiones |
 
-## Learn More
+Sin iniciar sesión la app sigue funcionando como invitado (datos en `localStorage`).
 
-To learn more about Next.js, take a look at the following resources:
+### Scripts de base de datos
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Script | Qué hace |
+| --- | --- |
+| `pnpm db:generate` | Genera una migración SQL en `drizzle/` a partir de `src/db/schema.ts`. |
+| `pnpm db:migrate` | Aplica las migraciones a la base de `TURSO_DATABASE_URL`. |
+| `pnpm db:seed` | Migra y siembra la base local (idempotente). Solo acepta URLs `file:`. |
+| `pnpm db:catalog` | Inserta solo el catálogo en la base de `TURSO_DATABASE_URL` (local o Turso). |
+| `pnpm db:reset` | Borra `ifbb-local.db` (y `-wal`/`-shm`), migra y siembra de nuevo. |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+El seed se niega a ejecutarse si `TURSO_DATABASE_URL` no empieza con `file:`: nunca siembra Turso.
 
-## Deploy on Vercel
+### Variables de entorno
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Copia estas variables a `.env.local` (los archivos `.env*` están ignorados por git; nunca subas valores reales).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+# Destino de los datos: local o Turso
+TURSO_DATABASE_URL=            # file:./ifbb-local.db  |  libsql://<base>.turso.io
+TURSO_AUTH_TOKEN=              # solo con libsql://
+AUTH_SECRET=                   # openssl rand -base64 32
+# BCRYPT_ROUNDS=10             # opcional
+```
+
+- En desarrollo, si `TURSO_DATABASE_URL` no está definida se usa `file:./ifbb-local.db`. En producción es obligatoria y la app falla con un error claro si falta.
+- `AUTH_SECRET` es obligatorio. Solo `pnpm dev:local` usa un secreto de desarrollo cuando `NODE_ENV=development` y la URL es `file:`.
+- El build (`pnpm build`) no necesita ninguna de estas variables.
+
+## Modo Turso
+
+Con la misma base de código, solo cambia el entorno:
+
+```bash
+export TURSO_DATABASE_URL=libsql://<tu-base>.turso.io
+export TURSO_AUTH_TOKEN=<token>
+export AUTH_SECRET=$(openssl rand -base64 32)
+pnpm db:migrate        # aplica el esquema a Turso
+pnpm db:catalog        # solo la primera vez: carga el catálogo
+pnpm build && pnpm start
+```
+
+`pnpm db:catalog` inserta categorías y ejercicios si faltan; no crea usuarios ni sesiones y es seguro repetirlo.
+
+La semilla de demostración (`db:seed`) es solo local.
+
+## Pruebas
+
+| Comando | Qué ejecuta |
+| --- | --- |
+| `pnpm lint` | ESLint |
+| `pnpm typecheck` | TypeScript |
+| `pnpm test` | Pruebas unitarias (Vitest, sin e2e) |
+| `pnpm test:e2e` | Playwright contra una base `file:./temp-e2e.db` desechable |
+
+Primera vez con e2e: `pnpm exec playwright install chromium`. Las pruebas e2e crean `temp-e2e.db`, la migran y la siembran con hashes de coste bajo, y la borran al terminar. Nunca leen ni escriben la base en la nube.
