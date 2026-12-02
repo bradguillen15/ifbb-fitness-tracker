@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { TextField } from "@/components/ui/TextField";
 import { useAuth } from "@/hooks/useAuth";
 
-export function LoginScreen() {
+export function LoginScreen({ googleEnabled = false }: { googleEnabled?: boolean }) {
   const router = useRouter();
   const auth = useAuth();
   const [email, setEmail] = useState("");
@@ -84,6 +85,7 @@ export function LoginScreen() {
         >
           {pending ? "Ingresando…" : "Ingresar"}
         </button>
+        {googleEnabled && <GoogleButton />}
         <p className="m-0 text-center text-[13px] text-muted">
           ¿Aún no tienes cuenta?{" "}
           <Link href="/registro" className="link-accent inline-flex min-h-11 items-center font-semibold">

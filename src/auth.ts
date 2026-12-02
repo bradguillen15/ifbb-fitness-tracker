@@ -1,8 +1,10 @@
 import NextAuth from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Credentials from "next-auth/providers/credentials";
+import Google from "next-auth/providers/google";
 import { z } from "zod";
 import { getDb } from "@/db/client";
+import { isGoogleConfigured, upsertGoogleUser, type GoogleProfile } from "@/server/auth/google";
 import { verifyPassword } from "@/server/auth/password";
 import { resolveAuthSecret } from "@/server/auth/secret";
 import { findUserByEmail } from "@/server/data/users";
@@ -12,8 +14,13 @@ const credentialsSchema = z.object({
   password: z.string().min(1),
 });
 
+const googleEnabled = isGoogleConfigured(process.env);
+
 export const { handlers, auth } = NextAuth({
   providers: [
+    // Only registered when both credentials exist, so dev and e2e need no Google setup.
+    // Reads AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET from the environment.
+    ...(googleEnabled ? [Google] : []),
     Credentials({
       credentials: {
         email: { label: "Correo", type: "email" },
@@ -36,9 +43,23 @@ export const { handlers, auth } = NextAuth({
   secret: resolveAuthSecret(process.env),
   trustHost: true,
   callbacks: {
-    jwt({ token, user }) {
-      // `user` is only present at sign-in: persist the role in the token.
-      if (user) token.role = user.role;
+    async signIn({ account, profile }) {
+      if (account?.provider !== "google") return true;
+      // Unverified Google emails never sign in (and never link to an existing account).
+      return (await upsertGoogleUser(getDb(), profile as GoogleProfile)) !== null;
+    },
+    async jwt({ token, user, account, profile }) {
+      // `user`, `account` and `profile` are only present at sign-in.
+      if (account?.provider === "google") {
+        // The Google subject is not our user id: point the token at the DB row.
+        const dbUser = await upsertGoogleUser(getDb(), profile as GoogleProfile);
+        if (!dbUser) throw new Error("Google sign-in without a verified email");
+        token.sub = dbUser.id;
+        token.role = dbUser.role;
+      } else if (user?.id) {
+        token.sub = user.id;
+        token.role = user.role;
+      }
       return token;
     },
     session({ session, token }) {

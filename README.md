@@ -47,10 +47,14 @@ TURSO_DATABASE_URL=            # file:./ifbb-local.db  |  libsql://<base>.turso.
 TURSO_AUTH_TOKEN=              # solo con libsql://
 AUTH_SECRET=                   # openssl rand -base64 32
 # BCRYPT_ROUNDS=10             # opcional
+# Opcional: inicio de sesión con Google (el botón solo aparece si ambas están definidas)
+# AUTH_GOOGLE_ID=
+# AUTH_GOOGLE_SECRET=
 ```
 
 - En desarrollo, si `TURSO_DATABASE_URL` no está definida se usa `file:./ifbb-local.db`. En producción es obligatoria y la app falla con un error claro si falta.
 - `AUTH_SECRET` es obligatorio. Solo `pnpm dev:local` usa un secreto de desarrollo cuando `NODE_ENV=development` y la URL es `file:`.
+- Google: crea un cliente OAuth ("Aplicación web") en Google Cloud Console y registra el URI de redirección `<origen>/api/auth/callback/google` (por ejemplo `http://localhost:3000/api/auth/callback/google`). Si el correo de Google ya tiene cuenta, se vincula a ella; los correos no verificados se rechazan.
 - El build (`pnpm build`) no necesita ninguna de estas variables.
 
 ## Modo Turso

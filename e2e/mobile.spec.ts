@@ -94,6 +94,16 @@ test.describe("accounts", () => {
     await expect(page).toHaveURL(/\/registro$/);
   });
 
+  test("hides the Google button when Google is not configured", async ({ page }) => {
+    for (const path of ["/ingresar", "/registro"]) {
+      await gotoReady(page, path);
+      await expect(page.getByLabel("Correo")).toBeVisible();
+      // Let the per-request provider flag stream in before asserting its absence.
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByRole("button", { name: "Continuar con Google" })).toHaveCount(0);
+    }
+  });
+
   test("rejects a wrong password", async ({ page }) => {
     await gotoReady(page, "/ingresar");
     await page.getByLabel("Correo").fill("atleta@demo.local");
