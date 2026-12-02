@@ -9,8 +9,6 @@ const PENDING_STORE = new AppStore({
   saveProfile: () => Promise.resolve(),
   upsertSession: () => Promise.resolve(),
   deleteSession: () => Promise.resolve(),
-  setLastExportedAt: () => Promise.resolve(),
-  replaceData: () => Promise.resolve(),
 });
 
 let guestStore: AppStore | null = null;

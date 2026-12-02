@@ -34,18 +34,6 @@ export const profileSchema = z.object({
 export const appDataSchema = z.object({
   profile: profileSchema.nullable(),
   sessions: z.array(sessionSchema),
-  lastExportedAt: z.string().nullable(),
-});
-
-export const EXPORT_APP_ID = "ifbb-fitness-tracker";
-export const EXPORT_VERSION = 1;
-
-export const exportFileSchema = z.object({
-  app: z.literal(EXPORT_APP_ID),
-  version: z.literal(EXPORT_VERSION),
-  exportedAt: z.string(),
-  profile: profileSchema.nullable(),
-  sessions: z.array(sessionSchema),
 });
 
 export const catalogSchema = z.object({

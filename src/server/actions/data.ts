@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { auth } from "@/auth";
-import { appDataSchema, profileSchema, sessionSchema } from "@/data/schema";
+import { profileSchema, sessionSchema } from "@/data/schema";
 import { getDb } from "@/db/client";
 import type { AppData } from "@/domain/types";
 import {
@@ -21,11 +21,6 @@ async function repository(): Promise<DbRepository> {
   if (!userId) throw new Error("Not authenticated");
   return new DbRepository(getDb(), userId);
 }
-
-const replaceSchema = z.object({
-  profile: appDataSchema.shape.profile,
-  sessions: z.array(sessionSchema).max(5000),
-});
 
 const uploadSchema = z.object({
   sessions: z.array(sessionSchema).max(5000),
@@ -48,15 +43,6 @@ export async function upsertSessionAction(input: unknown): Promise<void> {
 
 export async function deleteSessionAction(id: unknown): Promise<void> {
   await (await repository()).deleteSession(z.string().min(1).parse(id));
-}
-
-export async function setLastExportedAtAction(isoTimestamp: unknown): Promise<void> {
-  await (await repository()).setLastExportedAt(z.string().min(1).parse(isoTimestamp));
-}
-
-export async function replaceDataAction(input: unknown): Promise<void> {
-  const data = replaceSchema.parse(input);
-  await (await repository()).replaceData(data);
 }
 
 export async function uploadGuestDataAction(input: unknown): Promise<GuestUploadResult> {

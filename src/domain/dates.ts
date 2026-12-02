@@ -46,7 +46,3 @@ export function isISODate(value: string): boolean {
     date.getUTCDate() === d
   );
 }
-
-export function daysSince(isoTimestamp: string, now: Date = new Date()): number {
-  return Math.floor((now.getTime() - new Date(isoTimestamp).getTime()) / 86_400_000);
-}

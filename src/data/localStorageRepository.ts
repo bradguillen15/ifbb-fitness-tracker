@@ -79,12 +79,4 @@ export class LocalStorageRepository implements Repository {
     const data = this.read();
     this.write({ ...data, sessions: data.sessions.filter((s) => s.id !== id) });
   }
-
-  async setLastExportedAt(isoTimestamp: string): Promise<void> {
-    this.write({ ...this.read(), lastExportedAt: isoTimestamp });
-  }
-
-  async replaceData(next: Pick<AppData, "profile" | "sessions">): Promise<void> {
-    this.write({ ...this.read(), profile: next.profile, sessions: next.sessions });
-  }
 }

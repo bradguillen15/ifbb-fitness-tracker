@@ -119,7 +119,6 @@ export class DbRepository implements Repository {
         complete: row.complete,
         notes: row.notes,
       })),
-      lastExportedAt: user.lastExportedAt,
     };
   }
 
@@ -149,31 +148,6 @@ export class DbRepository implements Repository {
       this.db.delete(stationResults).where(inArray(stationResults.sessionId, this.ownedSessionId(id))),
       this.db.delete(sessions).where(and(eq(sessions.id, id), eq(sessions.userId, this.userId))),
     ]);
-  }
-
-  async setLastExportedAt(isoTimestamp: string): Promise<void> {
-    await this.db.update(users).set({ lastExportedAt: isoTimestamp }).where(eq(users.id, this.userId));
-  }
-
-  async replaceData(data: Pick<AppData, "profile" | "sessions">): Promise<void> {
-    await this.assertKnownExercises(data.sessions);
-    const incoming = await this.withoutForeignIds(data.sessions);
-
-    const statements: BatchItem<"sqlite">[] = [];
-    if (data.profile) statements.push(...this.profileStatements(data.profile));
-    statements.push(
-      this.db
-        .delete(stationResults)
-        .where(
-          inArray(
-            stationResults.sessionId,
-            this.db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, this.userId)),
-          ),
-        ),
-      this.db.delete(sessions).where(eq(sessions.userId, this.userId)),
-    );
-    for (const session of incoming) statements.push(...this.sessionStatements(session, "insert"));
-    await runBatch(this.db, statements);
   }
 
   /**

@@ -66,16 +66,6 @@ describe("DbRepository", () => {
       await a.deleteSession(before[0].id);
       expect((await b.load()).sessions).toEqual(before);
     });
-
-    it("replacing A's data leaves B untouched", async () => {
-      const beforeB = await b.load();
-      const dataA = await a.load();
-      await a.replaceData({ profile: dataA.profile, sessions: dataA.sessions.slice(0, 2) });
-      expect((await a.load()).sessions).toHaveLength(2);
-      expect(await b.load()).toEqual(beforeB);
-      await a.replaceData({ profile: dataA.profile, sessions: dataA.sessions });
-      expect((await a.load()).sessions).toHaveLength(15);
-    });
   });
 
   describe("sessions", () => {
@@ -131,12 +121,6 @@ describe("DbRepository", () => {
       expect(after.mainCategory).toBe("plata");
       expect(after.bodyWeights).toEqual([{ date: "2026-12-01", kg: 60.5 }]);
       expect((await a.load()).profile?.bodyWeights).toHaveLength(3);
-    });
-
-    it("stores the last export time", async () => {
-      await a.setLastExportedAt("2026-12-01T10:00:00.000Z");
-      expect((await a.load()).lastExportedAt).toBe("2026-12-01T10:00:00.000Z");
-      expect((await b.load()).lastExportedAt).toBeNull();
     });
   });
 

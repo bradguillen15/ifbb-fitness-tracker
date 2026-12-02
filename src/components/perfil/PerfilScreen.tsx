@@ -27,7 +27,7 @@ export function PerfilScreen() {
       </>
     );
   }
-  // Remount the form if the stored profile changes underneath it (for example after an import).
+  // Remount the form if the stored profile changes underneath it.
   return (
     <>
       <PageHeader title="Perfil" />

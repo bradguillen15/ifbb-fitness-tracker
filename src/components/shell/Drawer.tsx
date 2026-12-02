@@ -15,11 +15,6 @@ const MAIN_LINKS = [
   { href: "/perfil", label: "Perfil" },
 ] as const;
 
-const DATA_LINKS = [
-  { href: "/exportar", label: "Exportar datos" },
-  { href: "/importar", label: "Importar datos" },
-] as const;
-
 const FOCUSABLE = "a[href], button:not([disabled])";
 
 export function Drawer() {
@@ -104,8 +99,6 @@ export function Drawer() {
         >
           <p className="font-display mx-2 mb-4 text-[20px] font-bold">Fitness Challenge</p>
           {MAIN_LINKS.map(renderLink)}
-          <div className="my-2.5 h-px bg-border" />
-          {DATA_LINKS.map(renderLink)}
           <div className="flex-1" />
           {auth.status === "user" ? (
             <div className="flex flex-col gap-2">

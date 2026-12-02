@@ -67,12 +67,9 @@ export interface Profile {
 export interface AppData {
   profile: Profile | null;
   sessions: Session[];
-  /** ISO timestamp of the last export, `null` if never exported. */
-  lastExportedAt: string | null;
 }
 
 export const EMPTY_APP_DATA: AppData = {
   profile: null,
   sessions: [],
-  lastExportedAt: null,
 };

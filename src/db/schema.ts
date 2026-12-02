@@ -59,8 +59,6 @@ export const users = sqliteTable("users", {
   /** ISO date, optional and private by default. */
   birthDate: text("birth_date"),
   heightCm: real("height_cm"),
-  /** ISO timestamp of the last data export. */
-  lastExportedAt: text("last_exported_at"),
   createdAt: createdAt(),
 });
 

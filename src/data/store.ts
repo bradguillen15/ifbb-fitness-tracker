@@ -93,14 +93,4 @@ export class AppStore {
     this.mutate((d) => ({ ...d, sessions: d.sessions.filter((s) => s.id !== id) }));
     await this.persist(() => this.repository.deleteSession(id));
   }
-
-  async markExported(isoTimestamp: string) {
-    this.mutate((d) => ({ ...d, lastExportedAt: isoTimestamp }));
-    await this.persist(() => this.repository.setLastExportedAt(isoTimestamp));
-  }
-
-  async replaceData(next: Pick<AppData, "profile" | "sessions">) {
-    this.mutate((d) => ({ ...d, profile: next.profile, sessions: next.sessions }));
-    await this.persist(() => this.repository.replaceData(next));
-  }
 }

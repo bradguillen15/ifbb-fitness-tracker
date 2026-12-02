@@ -1,9 +1,7 @@
 import {
   deleteSessionAction,
   loadDataAction,
-  replaceDataAction,
   saveProfileAction,
-  setLastExportedAtAction,
   upsertSessionAction,
 } from "@/server/actions/data";
 import type { AppData, Profile, Session } from "@/domain/types";
@@ -25,13 +23,5 @@ export class ServerRepository implements Repository {
 
   deleteSession(id: string): Promise<void> {
     return deleteSessionAction(id);
-  }
-
-  setLastExportedAt(isoTimestamp: string): Promise<void> {
-    return setLastExportedAtAction(isoTimestamp);
-  }
-
-  replaceData(data: Pick<AppData, "profile" | "sessions">): Promise<void> {
-    return replaceDataAction(data);
   }
 }

@@ -74,9 +74,9 @@ Los usuarios son prioridad: cada atleta tiene su cuenta y solo ve sus propios da
 | Competidor | Cada atleta registrado (rol por defecto) | Gestionar su perfil, registrar sus sesiones y ver sus gráficas |
 | Administrador | Quien mantiene la app | Todo lo del competidor, más editar categorías, ejercicios y pesos, y asignar el rol de administrador |
 
-**Modo sin cuenta.** Una persona puede usar la app sin registrarse. Sus sesiones se guardan en el navegador (localStorage) y puede exportarlas a un archivo e importarlas en otro dispositivo. Si luego crea una cuenta, la app ofrece subir esos datos a su cuenta. El catálogo de ejercicios siempre viene del servidor, así los cambios del administrador también le llegan.
+**Modo sin cuenta.** Una persona puede usar la app sin registrarse. Sus sesiones se guardan en el navegador (localStorage). Si luego crea una cuenta, la app ofrece subir esos datos a su cuenta. El catálogo de ejercicios siempre viene del servidor, así los cambios del administrador también le llegan.
 
-Riesgo: si la persona borra los datos del navegador sin exportar, pierde su historial. La app lo advierte y recuerda exportar cada cierto tiempo.
+Riesgo: si la persona borra los datos del navegador sin crear una cuenta, pierde su historial. La app lo advierte y sugiere crear una cuenta para no perderlo.
 
 | Campo | Obligatorio | Para qué sirve |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ El centro de la app es el home con una gráfica general de repeticiones totales,
 | RF-18 | Mejor marca personal por categoría y por ejercicio | Media |
 | RF-19 | Historial de sesiones: lista de la más reciente a la más vieja, filtrable por categoría y fecha; al abrir una sesión se ven sus 6 ejercicios, repeticiones y notas | Media |
 
-La navegación es un menú lateral con Inicio, Registrar sesión, Historial, Perfil, Exportar datos e Importar datos. El rango de tiempo se elige en un menú desplegable, y las gráficas muestran la escala de repeticiones a la izquierda.
+La navegación es un menú lateral con Inicio, Registrar sesión, Historial, Perfil. En pantallas de escritorio (1024 px o más) el menú es una barra lateral fija; en pantallas menores es un panel que se abre con un botón. El rango de tiempo se elige en un menú desplegable, y las gráficas muestran la escala de repeticiones a la izquierda.
 
 **Administración**
 
@@ -147,11 +147,9 @@ Un cambio en el catálogo aplica a sesiones nuevas. Las sesiones ya registradas 
 | ID | Requerimiento | Prioridad |
 | --- | --- | --- |
 | RF-24 | Usar la app sin cuenta, guardando sesiones y perfil en localStorage | Alta |
-| RF-25 | Exportar todos los datos a un archivo JSON e importarlos después | Alta |
+| RF-25 | Movido a una fase futura: importación asistida por IA desde distintos formatos (hojas de cálculo, notas, fotos) | Fase 2 |
 | RF-26 | Al crear una cuenta, ofrecer subir los datos guardados en el navegador | Media |
-| RF-27 | Aviso de que los datos viven solo en ese navegador y recordatorio para exportar | Media |
-
-Los usuarios con cuenta también pueden exportar sus datos.
+| RF-27 | Aviso de que los datos viven solo en ese navegador | Media |
 
 ## Requerimientos no funcionales
 
@@ -209,12 +207,12 @@ El diseño aprobado es la opción A, tema oscuro y pensado primero para el telé
 
 | Pantalla | Contenido | Comportamiento |
 | --- | --- | --- |
-| Home | Botón de menú y título "Tu progreso"; aviso de modo sin cuenta con Exportar y Crear cuenta; píldoras Todas, Bronce, Plata, Oro; tarjeta de gráfica general con total de la última sesión, cambio contra la anterior y desplegable de rango; tarjeta de ejercicio con desplegable, gráfica y tres datos (última, cambio, mejor); botón "+ Registrar sesión" | Rango por defecto: últimos 3 meses. Con Todas, la línea cambia de color por categoría y un tramo punteado une los cambios de nivel. Al pasar el mouse o tocar un punto aparece una etiqueta con repeticiones, categoría y fecha. Escala de repeticiones a la izquierda con 3 marcas y conteo de sesiones bajo la gráfica |
+| Home | Botón de menú y título "Tu progreso"; aviso de modo sin cuenta con Crear cuenta; píldoras Todas, Bronce, Plata, Oro; tarjeta de gráfica general con total de la última sesión, cambio contra la anterior y desplegable de rango; tarjeta de ejercicio con desplegable, gráfica y tres datos (última, cambio, mejor); botón "+ Registrar sesión" | Rango por defecto: últimos 3 meses. Con Todas, la línea cambia de color por categoría y un tramo punteado une los cambios de nivel. Al pasar el mouse o tocar un punto aparece una etiqueta con repeticiones, categoría y fecha. Escala de repeticiones a la izquierda con 3 marcas y conteo de sesiones bajo la gráfica |
 | Registrar sesión | Fecha, tipo (entrenamiento o competencia), categoría en píldoras, aviso del sexo usado para los pesos, 6 filas de ejercicio (número, nombre, peso, botones − y + y campo numérico), total, notas, botones Cancelar y Guardar | Al cambiar de categoría se cargan sus 6 ejercicios y las repeticiones vuelven a 0. El total se calcula solo |
 | Historial | Botón de menú y título; píldoras de categoría; texto con la cantidad de sesiones; lista de tarjetas con color de categoría, fecha, tipo, total y cambio | Orden de la más reciente a la más vieja. Al tocar una tarjeta se despliega el detalle de los 6 ejercicios con Editar y Borrar |
-| Menú lateral | Panel de 280 px desde la izquierda con Inicio, Registrar sesión, Historial, Perfil, Exportar datos, Importar datos y Crear cuenta; fondo oscurecido al lado | Se abre con el botón ☰ y se cierra tocando el fondo. La opción actual se marca con fondo #2A2F38 |
+| Menú lateral | Panel de 280 px desde la izquierda con Inicio, Registrar sesión, Historial, Perfil y Crear cuenta; fondo oscurecido al lado | En móvil se abre con el botón ☰ y se cierra tocando el fondo; en escritorio es una barra fija sin botón. La opción actual se marca con fondo #2A2F38 |
 
-Pendiente de diseñar: Perfil, inicio de sesión y registro, exportar e importar, y el panel de administrador.
+Pendiente de diseñar: Perfil, inicio de sesión y registro, y el panel de administrador.
 
 ## Modelo de datos
 
@@ -237,10 +235,10 @@ El MVP cubre lo individual: cuentas con dos roles, registro de sesiones, adminis
 
 | Fase | Incluye |
 | --- | --- |
-| MVP | RF-01 a RF-27, roles competidor y administrador, solo modalidad individual, modo sin cuenta con exportar e importar |
-| Fase 2 | Promedios por peso corporal, edad y sexo; repeticiones por kg de peso corporal |
+| MVP | RF-01 a RF-27 (excepto RF-25), roles competidor y administrador, solo modalidad individual, modo sin cuenta |
+| Fase 2 | Promedios por peso corporal, edad y sexo; repeticiones por kg de peso corporal; importación asistida por IA desde distintos formatos (hojas de cálculo, notas, fotos), RF-25 |
 | Fase 3 | Modalidad en parejas y equipos de 6; ranking entre usuarios, solo si se cargan datos de competencias; perfiles públicos opcionales |
-| Fase 4 | Categorías Speed Fit y niños; exportar datos a CSV o PDF |
+| Fase 4 | Categorías Speed Fit y niños; descarga de datos a CSV o PDF |
 
 Fuera del MVP: pagos, integración con wearables y uso por jueces durante competencias oficiales.
 
