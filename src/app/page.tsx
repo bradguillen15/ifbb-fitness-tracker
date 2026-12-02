@@ -1,3 +1,11 @@
+import { PageHeader } from "@/components/shell/PageHeader";
+import { GuestBanner } from "@/components/shell/GuestBanner";
+
 export default function HomePage() {
-  return <main className="mx-auto max-w-[480px] p-5">Tu progreso</main>;
+  return (
+    <>
+      <PageHeader title="Tu progreso" />
+      <GuestBanner />
+    </>
+  );
 }

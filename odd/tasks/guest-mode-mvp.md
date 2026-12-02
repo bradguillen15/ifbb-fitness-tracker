@@ -41,8 +41,8 @@ Mode: off (no project or session configuration). Ordinary checks: `pnpm lint`, `
 
 ## Tasks
 - [x] T1 Scaffold Next.js app, tooling (Vitest, scripts), design tokens, fonts. Route: delegated (writer trigger, 2+ files). Commit ab69c41
-- [x] T2 Domain: types, catalog data + `/api/catalog`, stats (range filter, deltas, bests), localStorage repository, export/import schema (zod) with tests. Route: delegated
-- [ ] T3 App shell: side menu drawer, guest banner, toasts. Route: delegated
+- [x] T2 (17c9799) Domain: types, catalog data + `/api/catalog`, stats (range filter, deltas, bests), localStorage repository, export/import schema (zod) with tests. Route: delegated
+- [x] T3 App shell: side menu drawer, guest banner, toasts. Route: delegated
 - [ ] T4 Registrar sesión (create + edit). Route: delegated
 - [ ] T5 Home with total and per-exercise charts. Route: delegated
 - [ ] T6 Historial with expand, edit, delete + undo. Route: delegated

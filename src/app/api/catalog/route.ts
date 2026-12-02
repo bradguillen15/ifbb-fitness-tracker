@@ -1,7 +1,6 @@
 import { catalog } from "@/data/catalog";
 
-export const dynamic = "force-static";
-
+// Static data today; it becomes the admin-editable catalog served from the database later.
 export function GET() {
   return Response.json(catalog);
 }
