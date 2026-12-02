@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -23,6 +23,7 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -38,10 +39,10 @@ export function ConfirmDialog({
         event.preventDefault();
         onCancel();
       }}
-      aria-labelledby="confirm-title"
+      aria-labelledby={titleId}
       className="m-auto w-[calc(100%-40px)] max-w-[360px] rounded-2xl border border-border bg-surface p-5 text-text backdrop:bg-black/60"
     >
-      <h2 id="confirm-title" className="font-display m-0 text-[18px] font-bold">
+      <h2 id={titleId} className="font-display m-0 text-[18px] font-bold">
         {title}
       </h2>
       <p className="mt-2 mb-5 text-[14px] text-muted">{message}</p>

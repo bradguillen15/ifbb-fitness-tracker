@@ -2,6 +2,7 @@
 
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import { GuestDataPrompt } from "@/components/auth/GuestDataPrompt";
 import { Drawer } from "./Drawer";
 import { DrawerProvider } from "./DrawerContext";
 
@@ -14,6 +15,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </div>
         <Drawer />
+        <GuestDataPrompt />
         <Toaster
           theme="dark"
           position="bottom-center"
