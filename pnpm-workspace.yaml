@@ -1,3 +1,7 @@
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+# Node may run under Rosetta (x64) on Apple Silicon: install native bindings for both.
+supportedArchitectures:
+  os: [current]
+  cpu: [current, x64, arm64]

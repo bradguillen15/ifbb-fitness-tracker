@@ -40,8 +40,8 @@ Out of scope for this slice: accounts, Turso, Drizzle, admin panel, RF-01..RF-05
 Mode: off (no project or session configuration). Ordinary checks: `pnpm lint`, `pnpm typecheck`, `pnpm test` (Vitest, domain logic), `pnpm build`.
 
 ## Tasks
-- [ ] T1 Scaffold Next.js app, tooling (Vitest, scripts), design tokens, fonts. Route: delegated (writer trigger, 2+ files)
-- [ ] T2 Domain: types, catalog data + `/api/catalog`, stats (range filter, deltas, bests), localStorage repository, export/import schema (zod) with tests. Route: delegated
+- [x] T1 Scaffold Next.js app, tooling (Vitest, scripts), design tokens, fonts. Route: delegated (writer trigger, 2+ files). Commit ab69c41
+- [x] T2 Domain: types, catalog data + `/api/catalog`, stats (range filter, deltas, bests), localStorage repository, export/import schema (zod) with tests. Route: delegated
 - [ ] T3 App shell: side menu drawer, guest banner, toasts. Route: delegated
 - [ ] T4 Registrar sesión (create + edit). Route: delegated
 - [ ] T5 Home with total and per-exercise charts. Route: delegated
