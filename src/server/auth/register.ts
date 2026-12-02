@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { users } from "@/db/schema";
+import type { RateLimiter } from "@/server/security/rateLimit";
+import { REGISTER_IP_RULE } from "@/server/security/rules";
 import { hashPassword } from "./password";
 
 export const registerSchema = z.object({
@@ -18,7 +20,10 @@ export type RegisterFieldErrors = Partial<Record<RegisterField, string>>;
 
 export type RegisterResult =
   | { ok: true; userId: string }
-  | { ok: false; fieldErrors: RegisterFieldErrors };
+  | { ok: false; fieldErrors: RegisterFieldErrors }
+  | { ok: false; fieldErrors: RegisterFieldErrors; formError: string };
+
+export const TOO_MANY_ATTEMPTS = "Demasiados intentos. Intenta de nuevo más tarde.";
 
 const EMAIL_TAKEN = "Ya existe una cuenta con este correo.";
 
@@ -63,4 +68,23 @@ export async function registerUser(db: Db, input: unknown, bcryptRounds: number)
     throw error;
   }
   return { ok: true, userId };
+}
+
+/**
+ * `registerUser` behind a per-IP limiter. The duplicate-email message reveals that
+ * an account exists, so every well-formed attempt is counted before the lookup.
+ */
+export async function registerUserLimited(
+  db: Db,
+  limiter: RateLimiter,
+  ip: string,
+  input: unknown,
+  bcryptRounds: number,
+): Promise<RegisterResult> {
+  // Malformed input never reaches the database, so it is not counted.
+  if (registerSchema.safeParse(input).success) {
+    const { allowed } = await limiter.consume(`register:ip:${ip}`, REGISTER_IP_RULE);
+    if (!allowed) return { ok: false, fieldErrors: {}, formError: TOO_MANY_ATTEMPTS };
+  }
+  return registerUser(db, input, bcryptRounds);
 }

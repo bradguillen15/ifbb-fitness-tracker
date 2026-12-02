@@ -2,17 +2,17 @@ import NextAuth from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
-import { z } from "zod";
 import { getDb } from "@/db/client";
 import { isGoogleConfigured, upsertGoogleUser, type GoogleProfile } from "@/server/auth/google";
-import { verifyPassword } from "@/server/auth/password";
+import { authenticateCredentials } from "@/server/auth/credentials";
 import { resolveAuthSecret } from "@/server/auth/secret";
-import { findUserByEmail } from "@/server/data/users";
+import { findUserById } from "@/server/data/users";
+import { clientIpFrom } from "@/server/security/clientIp";
+import { DbRateLimiter } from "@/server/security/rateLimit";
 
-const credentialsSchema = z.object({
-  email: z.string().min(1),
-  password: z.string().min(1),
-});
+/** Session lifetime, and how often a live session re-reads the user row. */
+const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+const USER_RECHECK_MS = 15 * 60 * 1000;
 
 const googleEnabled = isGoogleConfigured(process.env);
 
@@ -26,21 +26,18 @@ export const { handlers, auth } = NextAuth({
         email: { label: "Correo", type: "email" },
         password: { label: "Contraseña", type: "password" },
       },
-      async authorize(raw) {
-        const parsed = credentialsSchema.safeParse(raw);
-        if (!parsed.success) return null;
-
-        const user = await findUserByEmail(getDb(), parsed.data.email);
-        // Google-only accounts have no password hash and cannot sign in this way.
-        if (!user?.passwordHash) return null;
-        if (!(await verifyPassword(parsed.data.password, user.passwordHash))) return null;
-
-        return { id: user.id, name: user.name, email: user.email, role: user.role };
+      async authorize(raw, request) {
+        const db = getDb();
+        const user = await authenticateCredentials(db, new DbRateLimiter(db), raw, clientIpFrom(request.headers));
+        return user;
       },
     }),
   ],
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: SESSION_MAX_AGE_SECONDS },
   secret: resolveAuthSecret(process.env),
+  // Required by Auth.js whenever the host is not pinned. When `AUTH_URL` is set (production
+  // must set it) Auth.js builds every callback/redirect URL from it and ignores the request
+  // Host header, so a spoofed Host cannot redirect the OAuth flow. See README.
   trustHost: true,
   callbacks: {
     async signIn({ account, profile }) {
@@ -59,6 +56,18 @@ export const { handlers, auth } = NextAuth({
       } else if (user?.id) {
         token.sub = user.id;
         token.role = user.role;
+      }
+      if (user?.id || account) {
+        token.checkedAt = Date.now();
+        return token;
+      }
+      // Later invocations: periodically re-read the user so deleted accounts lose their
+      // session and role changes apply. Returning null makes Auth.js clear the cookie.
+      if (!token.checkedAt || Date.now() - token.checkedAt > USER_RECHECK_MS) {
+        const dbUser = token.sub ? await findUserById(getDb(), token.sub) : null;
+        if (!dbUser) return null;
+        token.role = dbUser.role;
+        token.checkedAt = Date.now();
       }
       return token;
     },

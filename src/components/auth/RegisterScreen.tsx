@@ -36,6 +36,7 @@ export function RegisterScreen({ googleEnabled = false }: { googleEnabled?: bool
       const result = await registerAction({ email, password });
       if (!result.ok) {
         setErrors(result.fieldErrors);
+        if ("formError" in result) setFormError(result.formError);
         return;
       }
       const signedIn = await signIn("credentials", {

@@ -4,7 +4,8 @@ import { users } from "@/db/schema";
 import { seedDatabase } from "@/db/seed/seed";
 import { createTempDb, type TempDb } from "@/test/tempDb";
 import { verifyPassword } from "./password";
-import { nameFromEmail, registerUser } from "./register";
+import { DbRateLimiter } from "@/server/security/rateLimit";
+import { TOO_MANY_ATTEMPTS, nameFromEmail, registerUser, registerUserLimited } from "./register";
 
 const valid = {
   email: "Nueva.Atleta@Correo.com ",
@@ -54,6 +55,33 @@ describe("registerUser", () => {
     const result = await registerUser(temp.db, { email: "no-es-correo", password: "123" }, 4);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(Object.keys(result.fieldErrors).sort()).toEqual(["email", "password"]);
+  });
+});
+
+describe("registerUserLimited", () => {
+  it("allows 5 well-formed attempts per IP per window, then blocks even before the duplicate check", async () => {
+    const temp = await createTempDb();
+    try {
+      await seedDatabase(temp.db, { bcryptRounds: 4 });
+      const limiter = new DbRateLimiter(temp.db);
+      const dup = { email: "atleta@demo.local", password: "contraseña-segura" };
+      for (let i = 0; i < 5; i++) {
+        const r = await registerUserLimited(temp.db, limiter, "9.9.9.9", dup, 4);
+        expect(r).toEqual({ ok: false, fieldErrors: { email: "Ya existe una cuenta con este correo." } });
+      }
+      expect(await registerUserLimited(temp.db, limiter, "9.9.9.9", dup, 4)).toEqual({
+        ok: false,
+        fieldErrors: {},
+        formError: TOO_MANY_ATTEMPTS,
+      });
+      // Another IP is unaffected; malformed input is never counted.
+      const other = await registerUserLimited(temp.db, limiter, "8.8.8.8", { email: "libre@correo.com", password: "contraseña-segura" }, 4);
+      expect(other.ok).toBe(true);
+      for (let i = 0; i < 10; i++) await registerUserLimited(temp.db, limiter, "7.7.7.7", { email: "x", password: "1" }, 4);
+      expect((await registerUserLimited(temp.db, limiter, "7.7.7.7", { email: "otro@correo.com", password: "contraseña-segura" }, 4)).ok).toBe(true);
+    } finally {
+      temp.cleanup();
+    }
   });
 });
 

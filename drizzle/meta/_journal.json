@@ -22,6 +22,13 @@
       "when": 1796238259702,
       "tag": "0002_signup_email_only",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796238869506,
+      "tag": "0003_rate_limits",
+      "breakpoints": true
     }
   ]
 }

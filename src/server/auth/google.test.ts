@@ -54,7 +54,7 @@ describe("upsertGoogleUser", () => {
     expect(row.name).toBe("sin.nombre");
   });
 
-  it("links to an existing account by email and keeps its data", async () => {
+  it("links to an existing account by email, keeps its data and drops the unverified password", async () => {
     const result = await upsertGoogleUser(temp.db, {
       email: "ADMIN@demo.local",
       email_verified: true,
@@ -63,7 +63,8 @@ describe("upsertGoogleUser", () => {
     expect(result).toEqual({ id: "demo-admin", role: "admin" });
     const [row] = await temp.db.select().from(users).where(eq(users.id, "demo-admin"));
     expect(row.name).not.toBe("Other Name");
-    expect(row.passwordHash).not.toBeNull();
+    // Pre-hijacking defense: the password set at (unverified) sign-up is removed.
+    expect(row.passwordHash).toBeNull();
   });
 
   it("returns the same user for repeated and concurrent sign-ins", async () => {

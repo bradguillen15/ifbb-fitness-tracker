@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { users } from "@/db/schema";
 import { findUserByEmail } from "@/server/data/users";
@@ -23,6 +24,7 @@ export function isGoogleConfigured(env: Record<string, string | undefined>): boo
 /**
  * Resolves the account for a Google sign-in: links to the existing user with the
  * same (verified) email, or creates a competitor without password or profile.
+ * Linking to a password account removes its password (see the comment below).
  * Returns null when the email is missing or not verified by Google.
  */
 export async function upsertGoogleUser(db: Db, profile: GoogleProfile): Promise<GoogleUser | null> {
@@ -30,7 +32,15 @@ export async function upsertGoogleUser(db: Db, profile: GoogleProfile): Promise<
   if (!email || profile.email_verified !== true) return null;
 
   const existing = await findUserByEmail(db, email);
-  if (existing) return { id: existing.id, role: existing.role };
+  if (existing) {
+    // Sign-up does not verify email ownership, so an attacker may have pre-registered
+    // this address with a password they know. Google just proved the real owner, so
+    // drop the unverified password: only Google can sign in to this account from now on.
+    if (existing.passwordHash !== null) {
+      await db.update(users).set({ passwordHash: null }).where(eq(users.id, existing.id));
+    }
+    return { id: existing.id, role: existing.role };
+  }
 
   const id = randomUUID();
   try {

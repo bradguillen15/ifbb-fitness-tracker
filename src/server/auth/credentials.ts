@@ -1,0 +1,57 @@
+import { z } from "zod";
+import type { Db } from "@/db/client";
+import { findUserByEmail } from "@/server/data/users";
+import type { RateLimiter } from "@/server/security/rateLimit";
+import { SIGN_IN_EMAIL_RULE, SIGN_IN_IP_RULE } from "@/server/security/rules";
+import { verifyPassword } from "./password";
+
+const credentialsSchema = z.object({
+  email: z.string().min(1).max(120),
+  password: z.string().min(1).max(72),
+});
+
+/** Real bcrypt hash (cost 10) of a throwaway string; only used to equalize response time. */
+const DUMMY_HASH = "$2b$10$QPrqKy563WvR2SsEVJFHqeutDLXPvUJ2eytTWldssKQuWOJ0T/Ngq";
+
+export interface AuthenticatedUser {
+  id: string;
+  name: string;
+  email: string;
+  role: "competitor" | "admin";
+}
+
+/**
+ * Credentials sign-in with throttling. Returns null for every failure (unknown
+ * email, Google-only account, wrong password, rate limited) so callers cannot
+ * tell them apart.
+ */
+export async function authenticateCredentials(
+  db: Db,
+  limiter: RateLimiter,
+  raw: unknown,
+  ip: string,
+): Promise<AuthenticatedUser | null> {
+  const parsed = credentialsSchema.safeParse(raw);
+  if (!parsed.success) return null;
+
+  const email = parsed.data.email.trim().toLowerCase();
+  const emailKey = `signin:email:${email}`;
+  const ipKey = `signin:ip:${ip}`;
+
+  if ((await limiter.isBlocked(emailKey, SIGN_IN_EMAIL_RULE)) || (await limiter.isBlocked(ipKey, SIGN_IN_IP_RULE))) {
+    return null;
+  }
+
+  const user = await findUserByEmail(db, email);
+  // Always run one bcrypt compare, so timing does not reveal whether the account
+  // exists or has a password (Google-only accounts have no hash).
+  const passwordOk = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
+
+  if (!user?.passwordHash || !passwordOk) {
+    await Promise.all([limiter.consume(emailKey, SIGN_IN_EMAIL_RULE), limiter.consume(ipKey, SIGN_IN_IP_RULE)]);
+    return null;
+  }
+
+  await limiter.reset(emailKey);
+  return { id: user.id, name: user.name, email: user.email, role: user.role };
+}

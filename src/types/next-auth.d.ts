@@ -14,5 +14,7 @@ declare module "next-auth" {
 declare module "next-auth/jwt" {
   interface JWT {
     role?: UserRole;
+    /** Epoch ms of the last time the user row was re-read. */
+    checkedAt?: number;
   }
 }

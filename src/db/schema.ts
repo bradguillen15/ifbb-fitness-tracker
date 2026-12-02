@@ -118,3 +118,11 @@ export const stationResults = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.sessionId, t.position] })],
 );
+
+/** Fixed-window counters for rate limiting. `key` is e.g. "signin:email:<email>". */
+export const rateLimits = sqliteTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  /** Window start, epoch milliseconds. */
+  windowStart: integer("window_start").notNull(),
+});
