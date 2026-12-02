@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
@@ -20,6 +21,9 @@ export function RegistrarScreen() {
   const editId = useSearchParams().get("id");
   const { store, ready, data } = useAppData();
   const catalog = useCatalog();
+  // Cache Components keeps this route alive (hidden) after navigating away, so
+  // the form would keep its old values. Bumping the key after a save remounts it.
+  const [formVersion, setFormVersion] = useState(0);
 
   const isEdit = editId !== null;
   const title = isEdit ? "Editar sesión" : "Registrar sesión";
@@ -70,7 +74,7 @@ export function RegistrarScreen() {
       <>
         <PageHeader title={title} />
         <SessionForm
-          key={existing.id}
+          key={`${existing.id}-${formVersion}`}
           mode="edit"
           catalog={catalog}
           sex={profile.sex}
@@ -91,6 +95,7 @@ export function RegistrarScreen() {
                 bodyWeightHistory: profile.bodyWeights,
               }),
             );
+            setFormVersion((v) => v + 1);
             toast.success("Sesión actualizada");
             router.push("/historial");
           }}
@@ -111,6 +116,7 @@ export function RegistrarScreen() {
     <>
       <PageHeader title={title} />
       <SessionForm
+        key={`create-${formVersion}`}
         mode="create"
         catalog={catalog}
         sex={profile.sex}
@@ -131,6 +137,7 @@ export function RegistrarScreen() {
               notes: values.notes,
             }),
           );
+          setFormVersion((v) => v + 1);
           toast.success("Sesión guardada");
           router.push("/");
         }}

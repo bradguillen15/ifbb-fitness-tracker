@@ -15,6 +15,34 @@ test.describe("guest mode", () => {
     await expect(page.getByText("66", { exact: true }).first()).toBeVisible();
   });
 
+  test("logs a second session right after the first with a fresh form", async ({ page }) => {
+    await logSession(page, "e2e-first-session");
+
+    // Client-side navigation back to the form: the route is kept alive by
+    // Cache Components, so the form must reset itself after a save.
+    await page.getByRole("link", { name: "+ Registrar sesión", exact: true }).click();
+    await expect(page).toHaveURL(/\/registrar$/);
+
+    const inputs = page.getByLabel(/^Repeticiones de /);
+    await expect(inputs).toHaveCount(6);
+    for (let i = 0; i < 6; i++) await expect(inputs.nth(i)).toHaveValue("");
+    await expect(page.getByLabel("Notas (opcional)")).toHaveValue("");
+
+    const submit = page.getByRole("button", { name: "Guardar sesión" });
+    await expect(submit).toBeEnabled();
+    for (let i = 0; i < 6; i++) await inputs.nth(i).fill("10");
+    await page.getByLabel("Notas (opcional)").fill("e2e-second-session");
+    // The first save's toast can still cover the bottom button on phones.
+    await submit.press("Enter");
+    await expect(page).toHaveURL(/\/$/);
+
+    await gotoReady(page, "/historial");
+    // Only the newest row starts expanded with its notes; both rows are listed.
+    await expect(page.getByText("e2e-second-session")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Entrenamiento 60/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Entrenamiento 66/ })).toBeVisible();
+  });
+
   test("menu offers to create an account or sign in", async ({ page }) => {
     await gotoReady(page, "/");
     await openMenu(page);
