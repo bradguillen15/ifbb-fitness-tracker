@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Opción A: Registrar sesión</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#E2B33C}a:hover{color:#F0C95E}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="position:relative;width:390px;min-height:1150px;box-sizing:border-box;padding:24px 20px;background:#0F1115;color:#F3F4F6;font-family:Inter,sans-serif;display:flex;flex-direction:column;gap:16px;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px">
+    <button onClick="{{ openMenu }}" aria-label="Abrir menú" style="width:44px;height:44px;border-radius:12px;border:1px solid #2A2F38;background:#1A1D23;display:flex;align-items:center;justify-content:center">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="#F3F4F6" stroke-width="2" stroke-linecap="round"></path></svg>
+    </button>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700">Registrar sesión</h1>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:10px">
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="fecha-r" style="font-size:12px;color:#A1A7B0">Fecha</label>
+      <input id="fecha-r" type="date" value="2026-12-01" style="height:44px;border-radius:10px;border:1px solid #2A2F38;background:#1A1D23;color:#F3F4F6;padding:0 10px;font-size:14px;font-family:inherit;color-scheme:dark">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <label for="tipo-r" style="font-size:12px;color:#A1A7B0">Tipo</label>
+      <select id="tipo-r" style="height:44px;border-radius:10px;border:1px solid #2A2F38;background:#1A1D23;color:#F3F4F6;padding:0 10px;font-size:14px;font-family:inherit">
+        <option>Entrenamiento</option>
+        <option>Competencia</option>
+      </select>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <span style="font-size:12px;color:#A1A7B0">Categoría</span>
+    <div role="group" aria-label="Categoría" style="display:flex;gap:8px">
+      <sc-for list="{{ cats }}" as="c" hint-placeholder-count="3">
+        <button onClick="{{ c.pick }}" style="{{ c.style }}">{{ c.label }}</button>
+      </sc-for>
+    </div>
+    <span style="font-size:12px;color:#A1A7B0">Pesos para hombre, según tu perfil</span>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+      <div style="display:flex;align-items:center;gap:10px;background:#1A1D23;border:1px solid #2A2F38;border-radius:14px;padding:10px 12px">
+        <span style="width:26px;height:26px;border-radius:13px;background:#0F1115;color:#A1A7B0;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none">{{ r.n }}</span>
+        <span style="flex:1;display:flex;flex-direction:column;min-width:0">
+          <span style="font-size:14px;font-weight:600">{{ r.name }}</span>
+          <span style="font-size:12px;color:#A1A7B0">{{ r.weight }}</span>
+        </span>
+        <button onClick="{{ r.minus }}" aria-label="{{ r.minusLabel }}" style="width:44px;height:44px;border-radius:10px;border:1px solid #2A2F38;background:#0F1115;color:#F3F4F6;font-size:20px">-</button>
+        <input type="number" inputmode="numeric" min="0" value="{{ r.reps }}" onChange="{{ r.type }}" aria-label="{{ r.inputLabel }}" style="width:48px;height:44px;box-sizing:border-box;border-radius:10px;border:1px solid #2A2F38;background:#0F1115;color:#F3F4F6;text-align:center;font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;padding:0">
+
+        <button onClick="{{ r.plus }}" aria-label="{{ r.plusLabel }}" style="width:44px;height:44px;border-radius:10px;border:1px solid #2A2F38;background:#0F1115;color:#F3F4F6;font-size:20px">+</button>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;background:#1A1D23;border:1px solid #2A2F38;border-radius:14px;padding:14px 16px">
+    <span style="font-size:14px;color:#A1A7B0">Total</span>
+    <span style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700">{{ total }} reps</span>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <label for="notas-r" style="font-size:12px;color:#A1A7B0">Notas (opcional)</label>
+    <textarea id="notas-r" rows="3" placeholder="Cómo te sentiste, qué ajustar..." style="border-radius:10px;border:1px solid #2A2F38;background:#1A1D23;color:#F3F4F6;padding:10px;font-size:14px;font-family:inherit;resize:vertical"></textarea>
+  </div>
+
+  <div style="flex:1"></div>
+  <div style="display:flex;gap:10px">
+    <a href="Main.dc.html" style="flex:1;display:flex;align-items:center;justify-content:center;height:56px;border-radius:16px;border:1px solid #2A2F38;color:#F3F4F6;text-decoration:none;font-weight:600">Cancelar</a>
+    <a href="Main.dc.html" style="flex:2;display:flex;align-items:center;justify-content:center;height:56px;border-radius:16px;background:#E2B33C;color:#0F1115;text-decoration:none;font-size:16px;font-weight:700">Guardar sesión</a>
+  </div>
+
+  <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;z-index:10;display:flex">
+      <nav aria-label="Menú principal" style="width:280px;background:#15181D;border-right:1px solid #2A2F38;padding:24px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px">
+        <p style="margin:0 8px 16px;font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Fitness Challenge</p>
+        <a href="Main.dc.html" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Inicio</a>
+        <a href="Registrar.dc.html" aria-current="page" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;background:#2A2F38;color:#F3F4F6;text-decoration:none;font-weight:600">Registrar sesión</a>
+        <a href="Historial.dc.html" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Historial</a>
+        <a href="#" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Perfil</a>
+        <div style="height:1px;background:#2A2F38;margin:10px 0"></div>
+        <a href="#" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Exportar datos</a>
+        <a href="#" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Importar datos</a>
+        <div style="flex:1"></div>
+        <a href="#" style="display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;border:1px solid #E2B33C;text-decoration:none;font-weight:600">Crear cuenta</a>
+      </nav>
+      <button onClick="{{ closeMenu }}" aria-label="Cerrar menú" style="flex:1;border:none;background:rgba(0,0,0,.6)"></button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1150}}'>
+const COLORS = { B: '#C8742B', P: '#9AA3AD', O: '#E2B33C' };
+const CATALOG = {
+  B: [['Chin ups supino','Peso corporal'],['Kettlebell squat','32 kg'],['Push ups','Peso corporal'],['Lunges hacia atrás','12.5 kg'],['Sit ups','Peso corporal'],['Kettlebell swing','12 kg']],
+  P: [['Pull ups acostado','Peso corporal'],['Jefferson squat','60 kg'],['Dips en banco','Peso corporal'],['Lunges con mancuernas','15 kg'],['Sit ups con disco','10 kg'],['Snatch con kettlebell','12 kg']],
+  O: [['Chin ups','Peso corporal'],['Kettlebell squat and pull','32 kg'],['Dips','Peso corporal'],['Walking lunges','50 kg'],['Toes to bar','Peso corporal'],['Burpees & devil press','15 kg']]
+};
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { cat: 'P', reps: [32, 38, 41, 30, 28, 17], menu: false };
+  }
+  renderVals() {
+    var self = this, st = this.state;
+    function setRep(i, d) {
+      var next = st.reps.slice();
+      next[i] = Math.max(0, next[i] + d);
+      self.setState({ reps: next });
+    }
+    var cats = [['B','Bronce'],['P','Plata'],['O','Oro']].map(function (c) {
+      var on = st.cat === c[0], col = COLORS[c[0]];
+      var base = 'flex:1;height:44px;border-radius:22px;font-weight:600;font-size:14px;border:1px solid ' + col + ';';
+      return { label: c[1], style: base + (on ? 'background:' + col + ';color:#0F1115' : 'background:transparent;color:' + col),
+        pick: function () { self.setState({ cat: c[0], reps: [0, 0, 0, 0, 0, 0] }); } };
+    });
+    var rows = CATALOG[st.cat].map(function (e, i) {
+      return { n: i + 1, name: e[0], weight: e[1], reps: st.reps[i],
+        minus: function () { setRep(i, -1); }, plus: function () { setRep(i, 1); },
+        type: function (ev) { var next = st.reps.slice(); next[i] = Math.max(0, parseInt(ev.target.value, 10) || 0); self.setState({ reps: next }); },
+        inputLabel: 'Repeticiones de ' + e[0],
+        minusLabel: 'Restar una repetición a ' + e[0], plusLabel: 'Sumar una repetición a ' + e[0] };
+    });
+    return {
+      menuOpen: st.menu,
+      openMenu: function () { self.setState({ menu: true }); },
+      closeMenu: function () { self.setState({ menu: false }); },
+      cats: cats, rows: rows,
+      total: st.reps.reduce(function (a, b) { return a + b; }, 0)
+    };
+  }
+}
+</script>
+</body>
+</html>

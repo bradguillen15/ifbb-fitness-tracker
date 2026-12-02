@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Opción A: Home oscuro</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#E2B33C}a:hover{color:#F0C95E}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="position:relative;width:390px;min-height:1000px;box-sizing:border-box;padding:24px 20px;background:#0F1115;color:#F3F4F6;font-family:Inter,sans-serif;display:flex;flex-direction:column;gap:16px;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:12px">
+    <button onClick="{{ openMenu }}" aria-label="Abrir menú" style="width:44px;height:44px;border-radius:12px;border:1px solid #2A2F38;background:#1A1D23;color:#F3F4F6;display:flex;align-items:center;justify-content:center">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="#F3F4F6" stroke-width="2" stroke-linecap="round"></path></svg>
+    </button>
+    <h1 style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700">Tu progreso</h1>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:10px;background:#1A1D23;border:1px solid #2A2F38;border-radius:12px;padding:10px 12px;font-size:12px;color:#A1A7B0">
+    <span style="flex:1">Sin cuenta: tus datos se guardan en este navegador.</span>
+    <a href="#" style="font-weight:600;text-decoration:none">Exportar</a>
+    <a href="#" style="font-weight:600;text-decoration:none;color:#F3F4F6">Crear cuenta</a>
+  </div>
+
+  <div role="group" aria-label="Categoría" style="display:flex;gap:8px">
+    <sc-for list="{{ cats }}" as="c" hint-placeholder-count="4">
+      <button onClick="{{ c.pick }}" style="{{ c.style }}">{{ c.label }}</button>
+    </sc-for>
+  </div>
+
+  <div style="background:#1A1D23;border:1px solid #2A2F38;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+      <div>
+        <p style="margin:0;font-size:12px;color:#A1A7B0">Repeticiones totales · última sesión</p>
+        <p style="margin:2px 0 0;font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700">{{ lastTotal }}</p>
+        <p style="margin:0;font-size:13px;color:{{ deltaColor }}">{{ deltaText }}</p>
+      </div>
+      <label for="rango-a" style="position:absolute;left:-9999px">Rango de tiempo</label>
+      <select id="rango-a" value="{{ range }}" onChange="{{ pickRange }}" style="height:36px;border-radius:10px;border:1px solid #2A2F38;background:#0F1115;color:#F3F4F6;padding:0 8px;font-size:13px;font-family:inherit">
+        <sc-for list="{{ ranges }}" as="r" hint-placeholder-count="5">
+          <option value="{{ r.value }}">{{ r.label }}</option>
+        </sc-for>
+      </select>
+    </div>
+    <div style="position:relative;height:170px">
+      <sc-if value="{{ hasTip }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;top:0;left:{{ tipLeft }}px;transform:translateX(-50%);background:#F3F4F6;color:#0F1115;border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;z-index:2;pointer-events:none">
+          <strong>{{ tipReps }} reps</strong> · {{ tipCat }}<br>{{ tipDate }}
+        </div>
+      </sc-if>
+      <sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}">
+        <p style="margin:0;padding-top:70px;text-align:center;font-size:13px;color:#A1A7B0">No hay sesiones en este rango.</p>
+      </sc-if>
+      <svg viewBox="0 0 336 170" width="336" height="170" role="img" aria-label="Gráfica de repeticiones totales por sesión" onMouseLeave="{{ clearTip }}">
+        <sc-for list="{{ ticks }}" as="t" hint-placeholder-count="3">
+          <line x1="32" y1="{{ t.y }}" x2="336" y2="{{ t.y }}" stroke="#2A2F38"></line>
+          <text x="26" y="{{ t.ty }}" text-anchor="end" fill="#A1A7B0" font-size="11" font-family="Inter">{{ t.label }}</text>
+        </sc-for>
+        <sc-for list="{{ links }}" as="l" hint-placeholder-count="1">
+          <line x1="{{ l.x1 }}" y1="{{ l.y1 }}" x2="{{ l.x2 }}" y2="{{ l.y2 }}" stroke="#4B515B" stroke-width="2" stroke-dasharray="4 4"></line>
+        </sc-for>
+        <sc-for list="{{ segs }}" as="s" hint-placeholder-count="2">
+          <polyline points="{{ s.pts }}" fill="none" stroke="{{ s.color }}" stroke-width="3"></polyline>
+        </sc-for>
+        <sc-for list="{{ pts }}" as="p" hint-placeholder-count="8">
+          <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ p.r }}" fill="{{ p.color }}" stroke="#1A1D23" stroke-width="2"></circle>
+          <circle cx="{{ p.x }}" cy="{{ p.y }}" r="14" fill="transparent" onMouseEnter="{{ p.show }}" onClick="{{ p.show }}"></circle>
+        </sc-for>
+      </svg>
+    </div>
+    <div style="display:flex;gap:14px;font-size:12px;color:#A1A7B0">
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:5px;background:#C8742B"></span>Bronce</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:5px;background:#9AA3AD"></span>Plata</span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:5px;background:#E2B33C"></span>Oro</span>
+      <span style="margin-left:auto">{{ countText }}</span>
+    </div>
+  </div>
+
+  <div style="background:#1A1D23;border:1px solid #2A2F38;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px">
+    <label for="ej-a" style="font-size:12px;color:#A1A7B0">Ver un ejercicio</label>
+    <select id="ej-a" value="{{ exVal }}" onChange="{{ pickEx }}" style="height:44px;border-radius:10px;border:1px solid #2A2F38;background:#0F1115;color:#F3F4F6;padding:0 12px;font-size:14px;font-family:inherit">
+      <sc-for list="{{ exOptions }}" as="o" hint-placeholder-count="12">
+        <option value="{{ o.value }}">{{ o.label }}</option>
+      </sc-for>
+    </select>
+    <div style="position:relative;height:120px">
+      <sc-if value="{{ exHasTip }}" hint-placeholder-val="{{ false }}">
+        <div style="position:absolute;top:0;left:{{ exTipLeft }}px;transform:translateX(-50%);background:#F3F4F6;color:#0F1115;border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;z-index:2;pointer-events:none">
+          <strong>{{ exTipReps }} reps</strong> · {{ exTipDate }}
+        </div>
+      </sc-if>
+      <sc-if value="{{ exEmpty }}" hint-placeholder-val="{{ false }}">
+        <p style="margin:0;padding-top:46px;text-align:center;font-size:13px;color:#A1A7B0">Sin sesiones de este ejercicio en el rango.</p>
+      </sc-if>
+      <svg viewBox="0 0 336 120" width="336" height="120" role="img" aria-label="Gráfica de repeticiones del ejercicio elegido" onMouseLeave="{{ clearExTip }}">
+        <sc-for list="{{ exTicks }}" as="t" hint-placeholder-count="3">
+          <line x1="32" y1="{{ t.y }}" x2="336" y2="{{ t.y }}" stroke="#2A2F38"></line>
+          <text x="26" y="{{ t.ty }}" text-anchor="end" fill="#A1A7B0" font-size="11" font-family="Inter">{{ t.label }}</text>
+        </sc-for>
+        <polyline points="{{ exLine }}" fill="none" stroke="{{ exColor }}" stroke-width="3"></polyline>
+        <sc-for list="{{ exPts }}" as="p" hint-placeholder-count="8">
+          <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ p.r }}" fill="{{ p.color }}" stroke="#1A1D23" stroke-width="2"></circle>
+          <circle cx="{{ p.x }}" cy="{{ p.y }}" r="14" fill="transparent" onMouseEnter="{{ p.show }}" onClick="{{ p.show }}"></circle>
+        </sc-for>
+      </svg>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:8px">
+      <div style="background:#0F1115;border-radius:10px;padding:10px">
+        <p style="margin:0;font-size:11px;color:#A1A7B0">Última</p>
+        <p style="margin:2px 0 0;font-size:18px;font-weight:600">{{ exLast }}</p>
+      </div>
+      <div style="background:#0F1115;border-radius:10px;padding:10px">
+        <p style="margin:0;font-size:11px;color:#A1A7B0">Cambio</p>
+        <p style="margin:2px 0 0;font-size:18px;font-weight:600;color:{{ exDeltaColor }}">{{ exDelta }}</p>
+      </div>
+      <div style="background:#0F1115;border-radius:10px;padding:10px">
+        <p style="margin:0;font-size:11px;color:#A1A7B0">Mejor</p>
+        <p style="margin:2px 0 0;font-size:18px;font-weight:600">{{ exBest }}</p>
+      </div>
+    </div>
+  </div>
+
+  <div style="flex:1"></div>
+  <a href="Registrar.dc.html" style="display:flex;align-items:center;justify-content:center;height:56px;border-radius:16px;background:#E2B33C;color:#0F1115;font-size:16px;font-weight:700;text-decoration:none">+ Registrar sesión</a>
+
+  <sc-if value="{{ menuOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;inset:0;z-index:10;display:flex">
+      <nav aria-label="Menú principal" style="width:280px;background:#15181D;border-right:1px solid #2A2F38;padding:24px 16px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px">
+        <p style="margin:0 8px 16px;font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700">Fitness Challenge</p>
+        <a href="Main.dc.html" aria-current="page" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;background:#2A2F38;color:#F3F4F6;text-decoration:none;font-weight:600">Inicio</a>
+        <a href="Registrar.dc.html" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Registrar sesión</a>
+        <a href="Historial.dc.html" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Historial</a>
+        <a href="#" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Perfil</a>
+        <div style="height:1px;background:#2A2F38;margin:10px 0"></div>
+        <a href="#" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Exportar datos</a>
+        <a href="#" style="display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:#F3F4F6;text-decoration:none">Importar datos</a>
+        <div style="flex:1"></div>
+        <a href="#" style="display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;border:1px solid #E2B33C;text-decoration:none;font-weight:600">Crear cuenta</a>
+      </nav>
+      <button onClick="{{ closeMenu }}" aria-label="Cerrar menú" style="flex:1;border:none;background:rgba(0,0,0,.6)"></button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+const COLORS = { B: '#C8742B', P: '#9AA3AD', O: '#E2B33C' };
+const NAMES = { B: 'Bronce', P: 'Plata', O: 'Oro' };
+const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const EXS = {
+  B: ['Chin ups supino', 'Kettlebell squat', 'Push ups', 'Lunges hacia atrás', 'Sit ups', 'Kettlebell swing'],
+  P: ['Pull ups acostado', 'Jefferson squat', 'Dips en banco', 'Lunges con mancuernas', 'Sit ups con disco', 'Snatch con kettlebell'],
+  O: ['Chin ups', 'Kettlebell squat and pull', 'Dips', 'Walking lunges', 'Toes to bar', 'Burpees & devil press']
+};
+const SPLIT = {
+  B: [0.14, 0.2, 0.22, 0.16, 0.18, 0.1],
+  P: [0.172, 0.204, 0.22, 0.161, 0.151, 0.092],
+  O: [0.14, 0.18, 0.2, 0.17, 0.16, 0.15]
+};
+const SESSIONS = [
+  ['2026-04-10','B',150],['2026-04-28','B',158],['2026-05-15','B',165],['2026-06-05','B',170],
+  ['2026-06-25','B',176],['2026-07-15','B',180],['2026-08-05','B',182],['2026-08-22','B',190],
+  ['2026-09-10','B',198],['2026-09-26','B',205],['2026-10-10','B',213],
+  ['2026-10-24','P',164],['2026-11-07','P',171],['2026-11-18','P',179],['2026-11-28','P',186]
+].map(function (s) {
+  return { d: s[0], c: s[1], t: s[2], reps: SPLIT[s[1]].map(function (w) { return Math.round(s[2] * w); }) };
+});
+const RANGES = [['TODO','Todo el historial',null],['1A','Último año',365],['6M','Últimos 6 meses',182],['3M','Últimos 3 meses',91],['1M','Último mes',30]];
+const TODAY = new Date('2026-12-01T12:00:00');
+const LEFT = 40;
+
+function fmt(d) { var p = d.split('-'); return Number(p[2]) + ' ' + MESES[Number(p[1]) - 1] + ' ' + p[0]; }
+
+function layout(vals, w, h, top, bottom) {
+  var n = vals.length;
+  if (!n) return { pts: [], ticks: [] };
+  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  var pad = Math.max(3, Math.ceil((hi - lo) * 0.15));
+  lo = Math.max(0, Math.floor(lo - pad)); hi = Math.ceil(hi + pad);
+  function y(v) { return top + (hi - v) / (hi - lo) * (h - top - bottom); }
+  var pts = vals.map(function (v, i) {
+    var x = n <= 1 ? (LEFT + w) / 2 : LEFT + 8 + i * (w - LEFT - 22) / (n - 1);
+    return { x: Math.round(x * 10) / 10, y: Math.round(y(v) * 10) / 10 };
+  });
+  var mid = Math.round((hi + lo) / 2);
+  var ticks = [hi, mid, lo].map(function (v) { var yy = Math.round(y(v)); return { y: yy, ty: yy + 4, label: v }; });
+  return { pts: pts, ticks: ticks };
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { cat: 'T', range: '3M', tip: null, ex: 'P-1', exTip: null, menu: false };
+  }
+  renderVals() {
+    var self = this, st = this.state;
+    var days = RANGES.filter(function (r) { return r[0] === st.range; })[0][2];
+    var inRange = SESSIONS.filter(function (s) {
+      return days === null || (TODAY - new Date(s.d + 'T12:00:00')) / 86400000 <= days;
+    });
+    var list = inRange.filter(function (s) { return st.cat === 'T' || s.c === st.cat; });
+
+    var cats = [['T','Todas','#F3F4F6'],['B','Bronce','#C8742B'],['P','Plata','#9AA3AD'],['O','Oro','#E2B33C']].map(function (c) {
+      var on = st.cat === c[0];
+      var base = 'flex:1;height:40px;border-radius:20px;font-weight:600;font-size:13px;';
+      var style = on ? base + 'border:1px solid ' + c[2] + ';background:' + c[2] + ';color:#0F1115'
+                     : base + 'border:1px solid ' + (c[0] === 'T' ? '#2A2F38' : c[2]) + ';background:transparent;color:' + (c[0] === 'T' ? '#F3F4F6' : c[2]);
+      return { label: c[1], style: style, pick: function () { self.setState({ cat: c[0], tip: null }); } };
+    });
+
+    var L = layout(list.map(function (s) { return s.t; }), 336, 170, 46, 12);
+    var xy = L.pts;
+    var pts = list.map(function (s, k) {
+      return { x: xy[k].x, y: xy[k].y, color: COLORS[s.c], r: k === list.length - 1 ? 6 : 4,
+        show: function () { self.setState({ tip: k }); } };
+    });
+    var segs = [], links = [];
+    list.forEach(function (s, k) {
+      if (k === 0 || list[k - 1].c !== s.c) {
+        if (k > 0) links.push({ x1: xy[k - 1].x, y1: xy[k - 1].y, x2: xy[k].x, y2: xy[k].y });
+        segs.push({ color: COLORS[s.c], pts: '' });
+      }
+      var seg = segs[segs.length - 1];
+      seg.pts += (seg.pts ? ' ' : '') + xy[k].x + ',' + xy[k].y;
+    });
+
+    var last = list[list.length - 1];
+    var prev = last ? list.slice(0, -1).filter(function (s) { return s.c === last.c; }).pop() : null;
+    var delta = last && prev ? last.t - prev.t : null;
+    var tipS = st.tip !== null ? list[st.tip] : null;
+
+    var exParts = st.ex.split('-'), exCat = exParts[0], exIdx = Number(exParts[1]);
+    var exList = inRange.filter(function (s) { return s.c === exCat; });
+    var exVals = exList.map(function (s) { return s.reps[exIdx]; });
+    var EL = layout(exVals, 336, 120, 36, 10);
+    var exXY = EL.pts;
+    var exPts = exList.map(function (s, k) {
+      return { x: exXY[k].x, y: exXY[k].y, color: COLORS[exCat], r: k === exList.length - 1 ? 6 : 4,
+        show: function () { self.setState({ exTip: k }); } };
+    });
+    var exLast = exVals[exVals.length - 1];
+    var exD = exVals.length > 1 ? exLast - exVals[exVals.length - 2] : null;
+    var exTipS = st.exTip !== null ? exList[st.exTip] : null;
+    var exOptions = [];
+    ['B','P','O'].forEach(function (c) {
+      EXS[c].forEach(function (name, i) { exOptions.push({ value: c + '-' + i, label: NAMES[c] + ' · ' + (i + 1) + '. ' + name }); });
+    });
+
+    function sign(d) { return d === null ? 'Sin comparación' : (d > 0 ? '+' + d : String(d)) + ' vs anterior'; }
+    function dcol(d) { return d === null || d === 0 ? '#A1A7B0' : (d > 0 ? '#6FD39A' : '#F08A7E'); }
+
+    return {
+      menuOpen: st.menu,
+      openMenu: function () { self.setState({ menu: true }); },
+      closeMenu: function () { self.setState({ menu: false }); },
+      cats: cats,
+      ranges: RANGES.map(function (r) { return { value: r[0], label: r[1] }; }),
+      range: st.range,
+      pickRange: function (e) { self.setState({ range: e.target.value, tip: null, exTip: null }); },
+      ticks: L.ticks, pts: pts, segs: segs, links: links,
+      empty: list.length === 0,
+      countText: list.length + (list.length === 1 ? ' sesión' : ' sesiones'),
+      lastTotal: last ? last.t + ' reps' : '-', deltaText: last ? sign(delta) : '', deltaColor: dcol(delta),
+      hasTip: !!tipS, tipLeft: tipS ? Math.min(270, Math.max(70, xy[st.tip].x)) : 0,
+      tipReps: tipS ? tipS.t : '', tipCat: tipS ? NAMES[tipS.c] : '', tipDate: tipS ? fmt(tipS.d) : '',
+      clearTip: function () { self.setState({ tip: null }); },
+      exOptions: exOptions, exVal: st.ex,
+      pickEx: function (e) { self.setState({ ex: e.target.value, exTip: null }); },
+      exTicks: EL.ticks, exPts: exPts, exColor: COLORS[exCat], exEmpty: exList.length === 0,
+      exLine: exXY.map(function (p) { return p.x + ',' + p.y; }).join(' '),
+      exLast: exVals.length ? exLast : '-', exBest: exVals.length ? Math.max.apply(null, exVals) : '-',
+      exDelta: exD === null ? '-' : (exD > 0 ? '+' + exD : String(exD)), exDeltaColor: dcol(exD),
+      exHasTip: !!exTipS, exTipLeft: exTipS ? Math.min(280, Math.max(60, exXY[st.exTip].x)) : 0,
+      exTipReps: exTipS ? exTipS.reps[exIdx] : '', exTipDate: exTipS ? fmt(exTipS.d) : '',
+      clearExTip: function () { self.setState({ exTip: null }); }
+    };
+  }
+}
+</script>
+</body>
+</html>
