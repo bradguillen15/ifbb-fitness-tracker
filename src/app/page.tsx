@@ -1,11 +1,5 @@
-import { PageHeader } from "@/components/shell/PageHeader";
-import { GuestBanner } from "@/components/shell/GuestBanner";
+import { HomeScreen } from "@/components/home/HomeScreen";
 
 export default function HomePage() {
-  return (
-    <>
-      <PageHeader title="Tu progreso" />
-      <GuestBanner />
-    </>
-  );
+  return <HomeScreen />;
 }
