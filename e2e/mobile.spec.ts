@@ -38,7 +38,7 @@ test.describe("accounts", () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toHaveCount(0);
     await openMenu(page);
-    await expect(page.getByText("Ana E2E")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Menú principal" }).getByText("Ana E2E")).toBeVisible();
     await expect(page.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
   });
 

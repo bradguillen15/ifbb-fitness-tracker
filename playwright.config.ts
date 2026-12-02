@@ -18,9 +18,20 @@ export default defineConfig({
     baseURL: BASE_URL,
     trace: "retain-on-failure",
     ...devices["Desktop Chrome"],
-    viewport: { width: 390, height: 844 },
   },
-  projects: [{ name: "chromium" }],
+  // Both projects share one throwaway database and run one after the other.
+  projects: [
+    {
+      name: "mobile",
+      testMatch: "mobile.spec.ts",
+      use: { viewport: { width: 390, height: 844 } },
+    },
+    {
+      name: "desktop",
+      testMatch: "desktop.spec.ts",
+      use: { viewport: { width: 1440, height: 900 } },
+    },
+  ],
   webServer: {
     command: `pnpm exec next build && pnpm exec next start -p ${PORT}`,
     url: `${BASE_URL}/registro`,

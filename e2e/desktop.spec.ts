@@ -1,0 +1,71 @@
+import { expect, test } from "@playwright/test";
+import { gotoReady, logSession, signIn } from "./helpers";
+
+// Runs in the "desktop" project (1440x900): persistent sidebar, no drawer.
+test.describe("desktop layout", () => {
+  test("shows a persistent sidebar and no hamburger button", async ({ page }) => {
+    await gotoReady(page, "/");
+    const sidebar = page.getByRole("navigation", { name: "Menú principal" });
+    await expect(sidebar).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "Inicio" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("button", { name: "Abrir menú" })).toBeHidden();
+    // Import/export are gone from the product.
+    await expect(page.getByRole("link", { name: /exportar|importar/i })).toHaveCount(0);
+  });
+
+  test("navigates through the sidebar", async ({ page }) => {
+    await gotoReady(page, "/");
+    const sidebar = page.getByRole("navigation", { name: "Menú principal" });
+
+    for (const [name, url, title] of [
+      ["Registrar sesión", /\/registrar$/, "Registrar sesión"],
+      ["Historial", /\/historial$/, "Historial"],
+      ["Perfil", /\/perfil$/, "Perfil"],
+      ["Inicio", /\/$/, "Tu progreso"],
+    ] as const) {
+      await sidebar.getByRole("link", { name, exact: true }).click();
+      await expect(page).toHaveURL(url);
+      await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expect(sidebar.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+    }
+  });
+
+  test("guest sees the account actions at the bottom of the sidebar", async ({ page }) => {
+    await gotoReady(page, "/");
+    const sidebar = page.getByRole("navigation", { name: "Menú principal" });
+    await expect(sidebar.getByRole("link", { name: "Crear cuenta" })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "Ingresar" })).toBeVisible();
+  });
+
+  test("signed-in user logs a session, sees it in Historial and on Home", async ({ page }) => {
+    await signIn(page, "atleta@demo.local");
+    const sidebar = page.getByRole("navigation", { name: "Menú principal" });
+    await expect(sidebar.getByText("atleta@demo.local")).toBeVisible();
+
+    await logSession(page, "e2e-desktop-session");
+    await expect(page.getByText("66 reps").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "+ Registrar sesión" })).toBeVisible();
+
+    // Historial: the newest session starts open with its 6 stations in a grid.
+    await sidebar.getByRole("link", { name: "Historial" }).click();
+    await expect(page).toHaveURL(/\/historial$/);
+    // Next keeps the previous route mounted but hidden, so only count visible matches.
+    await expect(page.getByText("e2e-desktop-session").filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("66", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+
+    await sidebar.getByRole("link", { name: "Inicio" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText("66 reps").first()).toBeVisible();
+  });
+
+  test("home chart fills its card and shows a tooltip on hover", async ({ page }) => {
+    await signIn(page, "atleta@demo.local");
+    const chart = page.getByRole("img", { name: /Gráfica de repeticiones totales/ });
+    await expect(chart).toBeVisible();
+    const box = await chart.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThan(900);
+
+    await chart.hover({ position: { x: box!.width / 2, y: box!.height / 2 } });
+    await expect(page.locator(".chart-tip[data-visible='true']").first()).toBeVisible();
+  });
+});
