@@ -1,13 +1,24 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { getAppStore } from "@/data/store";
+import { getAccountStore, getGuestStore, getPendingStore } from "@/data/stores";
+import { useAuth } from "@/hooks/useAuth";
 import { getCatalogStore } from "@/data/catalogStore";
 import { EMPTY_APP_DATA } from "@/domain/types";
 
-/** Local profile + sessions. `ready` stays false until the client has read storage. */
+/**
+ * Profile + sessions from the right place: this browser for guests, the
+ * database for signed-in users. Screens never branch on it. `ready` stays false
+ * until the auth state is known and the data has been read.
+ */
 export function useAppData() {
-  const store = getAppStore();
+  const auth = useAuth();
+  const store =
+    auth.status === "user"
+      ? getAccountStore(auth.user.id)
+      : auth.status === "guest"
+        ? getGuestStore()
+        : getPendingStore();
   const snapshot = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,

@@ -77,13 +77,17 @@ function ProfileForm({
       return;
     }
     setError(null);
-    await onSave({
-      name: name.trim(),
-      sex,
-      mainCategory,
-      bodyWeights: [...weights].sort((a, b) => (a.date < b.date ? -1 : 1)),
-    });
-    toast.success("Perfil guardado");
+    try {
+      await onSave({
+        name: name.trim(),
+        sex,
+        mainCategory,
+        bodyWeights: [...weights].sort((a, b) => (a.date < b.date ? -1 : 1)),
+      });
+      toast.success("Perfil guardado");
+    } catch {
+      setError("No se pudo guardar el perfil. Intenta de nuevo.");
+    }
   };
 
   const sortedWeights = [...weights].sort((a, b) => (a.date < b.date ? 1 : -1));

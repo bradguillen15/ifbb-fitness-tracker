@@ -1,0 +1,179 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { catalog } from "@/data/catalog";
+import { sessions, stationResults, weightEntries } from "@/db/schema";
+import { seedDatabase } from "@/db/seed/seed";
+import { getCategory } from "@/domain/catalog";
+import { createSession } from "@/domain/session";
+import type { Session } from "@/domain/types";
+import { createTempDb, type TempDb } from "@/test/tempDb";
+import { DbRepository, InvalidDataError, NotFoundError } from "./dbRepository";
+
+const ATLETA = "demo-atleta";
+const ATLETA2 = "demo-atleta2";
+
+function buildSession(id: string, date: string, reps = [10, 11, 12, 13, 14, 15]): Session {
+  return createSession({
+    id,
+    date,
+    category: getCategory(catalog, "bronce")!,
+    type: "training",
+    sex: "male",
+    bodyWeightHistory: [],
+    reps,
+    notes: "",
+  });
+}
+
+describe("DbRepository", () => {
+  let temp: TempDb;
+  let a: DbRepository;
+  let b: DbRepository;
+
+  beforeAll(async () => {
+    temp = await createTempDb();
+    await seedDatabase(temp.db, { bcryptRounds: 4 });
+    a = new DbRepository(temp.db, ATLETA);
+    b = new DbRepository(temp.db, ATLETA2);
+  });
+  afterAll(() => temp.cleanup());
+
+  describe("user scoping", () => {
+    it("loads only the signed-in user's profile and sessions", async () => {
+      const dataA = await a.load();
+      const dataB = await b.load();
+      expect(dataA.sessions).toHaveLength(15);
+      expect(dataB.sessions).toHaveLength(4);
+      expect(dataA.profile?.sex).toBe("male");
+      expect(dataB.profile?.sex).toBe("female");
+      const idsA = new Set(dataA.sessions.map((s) => s.id));
+      expect(dataB.sessions.every((s) => !idsA.has(s.id))).toBe(true);
+    });
+
+    it("user A cannot update user B's session", async () => {
+      const [victim] = (await b.load()).sessions;
+      const attempt = { ...victim, notes: "hacked", totalReps: 999 };
+
+      await expect(a.upsertSession(attempt)).rejects.toBeInstanceOf(NotFoundError);
+
+      const [after] = (await b.load()).sessions.filter((s) => s.id === victim.id);
+      expect(after).toEqual(victim);
+      expect((await a.load()).sessions.some((s) => s.id === victim.id)).toBe(false);
+    });
+
+    it("user A cannot delete user B's session", async () => {
+      const before = (await b.load()).sessions;
+      await a.deleteSession(before[0].id);
+      expect((await b.load()).sessions).toEqual(before);
+    });
+
+    it("replacing A's data leaves B untouched", async () => {
+      const beforeB = await b.load();
+      const dataA = await a.load();
+      await a.replaceData({ profile: dataA.profile, sessions: dataA.sessions.slice(0, 2) });
+      expect((await a.load()).sessions).toHaveLength(2);
+      expect(await b.load()).toEqual(beforeB);
+      await a.replaceData({ profile: dataA.profile, sessions: dataA.sessions });
+      expect((await a.load()).sessions).toHaveLength(15);
+    });
+  });
+
+  describe("sessions", () => {
+    it("round-trips a session with its snapshots", async () => {
+      const session = buildSession("round-trip", "2026-11-30");
+      await a.upsertSession(session);
+      const loaded = (await a.load()).sessions.find((s) => s.id === "round-trip");
+      expect(loaded).toMatchObject({
+        ...session,
+        // Nearest weight entry on or before the date (2026-11-01).
+        bodyWeightKg: 76.5,
+      });
+    });
+
+    it("keeps stored snapshots when a session is edited", async () => {
+      const original = (await a.load()).sessions.find((s) => s.id === "round-trip")!;
+      await a.upsertSession({ ...original, notes: "edited", results: original.results.map((r, i) => ({ ...r, reps: i })) });
+      const edited = (await a.load()).sessions.find((s) => s.id === "round-trip")!;
+      expect(edited.notes).toBe("edited");
+      expect(edited.totalReps).toBe(15);
+      expect(edited.bodyWeightKg).toBe(76.5);
+      expect(edited.results.map((r) => r.name)).toEqual(original.results.map((r) => r.name));
+    });
+
+    it("deletes a session and its results", async () => {
+      await a.deleteSession("round-trip");
+      expect((await a.load()).sessions.some((s) => s.id === "round-trip")).toBe(false);
+      const left = await temp.db.select().from(stationResults).where(eq(stationResults.sessionId, "round-trip"));
+      expect(left).toEqual([]);
+    });
+
+    it("rejects unknown exercises", async () => {
+      const session = buildSession("bad-exercise", "2026-11-30");
+      session.results[0] = { ...session.results[0], exerciseId: "nope-1" };
+      await expect(a.upsertSession(session)).rejects.toBeInstanceOf(InvalidDataError);
+    });
+  });
+
+  describe("profile", () => {
+    it("replaces body weights and keeps the name when the incoming one is empty", async () => {
+      const before = (await b.load()).profile!;
+      await b.saveProfile({
+        name: "",
+        sex: "female",
+        mainCategory: "plata",
+        bodyWeights: [
+          { date: "2026-12-01", kg: 60 },
+          { date: "2026-12-01", kg: 60.5 },
+        ],
+      });
+      const after = (await b.load()).profile!;
+      expect(after.name).toBe(before.name);
+      expect(after.mainCategory).toBe("plata");
+      expect(after.bodyWeights).toEqual([{ date: "2026-12-01", kg: 60.5 }]);
+      expect((await a.load()).profile?.bodyWeights).toHaveLength(3);
+    });
+
+    it("stores the last export time", async () => {
+      await a.setLastExportedAt("2026-12-01T10:00:00.000Z");
+      expect((await a.load()).lastExportedAt).toBe("2026-12-01T10:00:00.000Z");
+      expect((await b.load()).lastExportedAt).toBeNull();
+    });
+  });
+
+  describe("uploadGuestData (RF-26)", () => {
+    it("dedupes by session id and merges body weights without overriding", async () => {
+      const guest = [buildSession("guest-1", "2026-05-01"), buildSession("guest-2", "2026-05-02")];
+      const bodyWeights = [
+        { date: "2026-04-01", kg: 1 },
+        { date: "2026-05-01", kg: 77 },
+      ];
+
+      const first = await a.uploadGuestData({ sessions: guest, bodyWeights });
+      expect(first).toEqual({ inserted: 2, skipped: 0 });
+      const again = await a.uploadGuestData({ sessions: guest, bodyWeights });
+      expect(again).toEqual({ inserted: 0, skipped: 2 });
+
+      const data = await a.load();
+      expect(data.sessions.filter((s) => s.id.startsWith("guest-"))).toHaveLength(2);
+      const weights = data.profile!.bodyWeights;
+      expect(weights.find((w) => w.date === "2026-04-01")?.kg).toBe(78.5);
+      expect(weights.find((w) => w.date === "2026-05-01")?.kg).toBe(77);
+    });
+
+    it("never overwrites another user's session that shares an id", async () => {
+      const [victim] = (await b.load()).sessions;
+      const clash = { ...buildSession(victim.id, "2026-06-01"), notes: "clash" };
+      const result = await a.uploadGuestData({ sessions: [clash], bodyWeights: [] });
+      expect(result.inserted).toBe(1);
+      expect((await b.load()).sessions.find((s) => s.id === victim.id)).toEqual(victim);
+      expect((await a.load()).sessions.some((s) => s.notes === "clash")).toBe(true);
+    });
+  });
+
+  it("leaves other users' weight entries alone", async () => {
+    const rows = await temp.db.select().from(weightEntries).where(eq(weightEntries.userId, "demo-admin"));
+    expect(rows).toEqual([]);
+    const all = await temp.db.select().from(sessions);
+    expect(all.length).toBeGreaterThan(0);
+  });
+});

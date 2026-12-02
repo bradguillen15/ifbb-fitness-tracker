@@ -14,7 +14,11 @@ export function ProfileSetupForm({ onSave }: { onSave: (profile: Profile) => Pro
     event.preventDefault();
     if (!sex || saving) return;
     setSaving(true);
-    await onSave({ name: "", sex, mainCategory, bodyWeights: [] });
+    try {
+      await onSave({ name: "", sex, mainCategory, bodyWeights: [] });
+    } catch {
+      setSaving(false);
+    }
   };
 
   return (

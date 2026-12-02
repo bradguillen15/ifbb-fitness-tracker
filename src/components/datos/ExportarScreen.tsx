@@ -28,8 +28,12 @@ export function ExportarScreen() {
   const exportNow = async () => {
     const now = new Date();
     downloadTextFile(exportFileName(now), JSON.stringify(buildExportFile(data, now), null, 2));
-    await store.markExported(now.toISOString());
     toast.success("Archivo exportado");
+    try {
+      await store.markExported(now.toISOString());
+    } catch {
+      toast.error("El archivo se descargó, pero no pudimos registrar la fecha de exportación.");
+    }
   };
 
   return (

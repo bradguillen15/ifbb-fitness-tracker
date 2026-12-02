@@ -10,6 +10,7 @@ import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { parseImport, type ExportFile, type ImportSummary } from "@/data/exportFile";
 import { formatDateEs, todayISO } from "@/domain/dates";
 import { useAppData } from "@/hooks/useAppData";
+import { useAuth } from "@/hooks/useAuth";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -21,6 +22,8 @@ interface Loaded {
 export function ImportarScreen() {
   const router = useRouter();
   const { store, ready, data } = useAppData();
+  const signedIn = useAuth().status === "user";
+  const where = signedIn ? "tu cuenta" : "este navegador";
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -53,11 +56,16 @@ export function ImportarScreen() {
   const apply = async () => {
     if (!loaded) return;
     setConfirming(false);
-    await store.replaceData({
-      // A file without profile must not erase the profile that is already here.
-      profile: loaded.file.profile ?? data.profile,
-      sessions: loaded.file.sessions,
-    });
+    try {
+      await store.replaceData({
+        // A file without profile must not erase the profile that is already here.
+        profile: loaded.file.profile ?? data.profile,
+        sessions: loaded.file.sessions,
+      });
+    } catch {
+      toast.error("No se pudieron importar los datos. Intenta de nuevo.");
+      return;
+    }
     toast.success("Datos importados");
     router.push("/");
   };
@@ -69,8 +77,7 @@ export function ImportarScreen() {
       <PageHeader title="Importar datos" />
       <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 text-[14px]">
         <p className="m-0">
-          Elige un archivo exportado desde esta app. Sus datos reemplazarán los que hay en este
-          navegador.
+          Elige un archivo exportado desde esta app. Sus datos reemplazarán los que hay en {where}.
         </p>
         <label htmlFor="archivo-i" className="text-[12px] text-muted">
           Archivo JSON
@@ -140,7 +147,7 @@ export function ImportarScreen() {
       <ConfirmDialog
         open={confirming}
         title="¿Reemplazar tus datos?"
-        message="Se borrarán las sesiones guardadas en este navegador y se cargarán las del archivo. Esta acción no se puede deshacer."
+        message={`Se borrarán las sesiones guardadas en ${where} y se cargarán las del archivo. Esta acción no se puede deshacer.`}
         confirmLabel="Reemplazar"
         onConfirm={() => void apply()}
         onCancel={() => setConfirming(false)}

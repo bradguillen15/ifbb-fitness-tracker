@@ -1,5 +1,4 @@
 import { EMPTY_APP_DATA, type AppData, type Profile, type Session } from "@/domain/types";
-import { getBrowserStorage, LocalStorageRepository } from "./localStorageRepository";
 import type { Repository } from "./repository";
 
 export type StoreSnapshot =
@@ -35,7 +34,27 @@ export class AppStore {
   private start() {
     if (this.started) return;
     this.started = true;
-    void this.repository.load().then((data) => this.set({ status: "ready", data }));
+    void this.repository.load().then(
+      (data) => this.set({ status: "ready", data }),
+      // Keep the loading state: an unavailable repository must not show empty data.
+      () => undefined,
+    );
+  }
+
+  /** Re-read everything from the repository (after a failed write or a local clear). */
+  async reload(): Promise<void> {
+    const data = await this.repository.load();
+    this.set({ status: "ready", data });
+  }
+
+  /** Runs a repository write; if it fails the optimistic change is rolled back by reloading. */
+  private async persist(write: () => Promise<void>): Promise<void> {
+    try {
+      await write();
+    } catch (error) {
+      await this.reload().catch(() => undefined);
+      throw error;
+    }
   }
 
   private set(snapshot: StoreSnapshot) {
@@ -53,7 +72,7 @@ export class AppStore {
 
   async saveProfile(profile: Profile) {
     this.mutate((d) => ({ ...d, profile }));
-    await this.repository.saveProfile(profile);
+    await this.persist(() => this.repository.saveProfile(profile));
   }
 
   /** Insert or replace a session by id. */
@@ -67,30 +86,21 @@ export class AppStore {
           : [...d.sessions, session],
       };
     });
-    await this.repository.upsertSession(session);
+    await this.persist(() => this.repository.upsertSession(session));
   }
 
   async deleteSession(id: string) {
     this.mutate((d) => ({ ...d, sessions: d.sessions.filter((s) => s.id !== id) }));
-    await this.repository.deleteSession(id);
+    await this.persist(() => this.repository.deleteSession(id));
   }
 
   async markExported(isoTimestamp: string) {
     this.mutate((d) => ({ ...d, lastExportedAt: isoTimestamp }));
-    await this.repository.setLastExportedAt(isoTimestamp);
+    await this.persist(() => this.repository.setLastExportedAt(isoTimestamp));
   }
 
   async replaceData(next: Pick<AppData, "profile" | "sessions">) {
     this.mutate((d) => ({ ...d, profile: next.profile, sessions: next.sessions }));
-    await this.repository.replaceData(next);
+    await this.persist(() => this.repository.replaceData(next));
   }
-}
-
-let singleton: AppStore | null = null;
-
-export function getAppStore(): AppStore {
-  if (!singleton) {
-    singleton = new AppStore(new LocalStorageRepository(getBrowserStorage()));
-  }
-  return singleton;
 }

@@ -1,8 +1,8 @@
 import type { AppData, Profile, Session } from "@/domain/types";
 
 /**
- * Persistence boundary. The guest mode uses localStorage; a Turso-backed
- * implementation can be added later without touching the UI or domain.
+ * Persistence boundary. Guests use localStorage; signed-in users use the
+ * database through Server Actions. The UI never branches on which one it has.
  */
 export interface Repository {
   load(): Promise<AppData>;

@@ -66,12 +66,18 @@ export function HistorialScreen() {
   const effectiveOpen = openId === undefined ? (rows[0]?.id ?? null) : openId;
 
   const remove = async (session: Session) => {
-    await store.deleteSession(session.id);
+    try {
+      await store.deleteSession(session.id);
+    } catch {
+      toast.error("No se pudo borrar la sesión. Intenta de nuevo.");
+      return;
+    }
     toast("Sesión borrada", {
       duration: 6000,
       action: {
         label: "Deshacer",
-        onClick: () => void store.upsertSession(session),
+        onClick: () =>
+          void store.upsertSession(session).catch(() => toast.error("No se pudo deshacer el borrado.")),
       },
     });
   };
