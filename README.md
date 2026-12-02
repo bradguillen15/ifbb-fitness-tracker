@@ -50,11 +50,16 @@ AUTH_SECRET=                   # openssl rand -base64 32
 # Opcional: inicio de sesión con Google (el botón solo aparece si ambas están definidas)
 # AUTH_GOOGLE_ID=
 # AUTH_GOOGLE_SECRET=
+# Producción: URL pública canónica de la app (ver abajo)
+# AUTH_URL=https://tu-dominio.com
 ```
 
 - En desarrollo, si `TURSO_DATABASE_URL` no está definida se usa `file:./ifbb-local.db`. En producción es obligatoria y la app falla con un error claro si falta.
 - `AUTH_SECRET` es obligatorio. Solo `pnpm dev:local` usa un secreto de desarrollo cuando `NODE_ENV=development` y la URL es `file:`.
 - Google: crea un cliente OAuth ("Aplicación web") en Google Cloud Console y registra el URI de redirección `<origen>/api/auth/callback/google` (por ejemplo `http://localhost:3000/api/auth/callback/google`). Si el correo de Google ya tiene cuenta, se vincula a ella; los correos no verificados se rechazan.
+- `AUTH_URL`: en producción debe definirse con la URL pública de la app. Auth.js la usa para construir las URLs de callback y redirección e ignora la cabecera `Host` de la petición; sin ella, con `trustHost` activo, esas URLs dependen del `Host` recibido. `trustHost` se mantiene porque plataformas como Vercel lo requieren.
+- Límite de intentos: inicio de sesión (5 fallos/15 min por correo, 20/15 min por IP) y registro (5/hora por IP), guardados en la tabla `rate_limits`. La IP sale de `x-forwarded-for`/`x-real-ip`, fiable solo detrás de un proxy que la fije.
+- Al iniciar sesión con Google en una cuenta creada con contraseña, esa contraseña se elimina (el registro no verifica el correo); desde entonces solo entra con Google.
 - El build (`pnpm build`) no necesita ninguna de estas variables.
 
 ## Modo Turso

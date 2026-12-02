@@ -3,6 +3,13 @@ import { gotoReady, logSession, signIn } from "./helpers";
 
 // Runs in the "desktop" project (1440x900): persistent sidebar, no drawer.
 test.describe("desktop layout", () => {
+  test("pages carry security headers", async ({ request }) => {
+    const res = await request.get("/");
+    expect(res.headers()["x-frame-options"]).toBe("DENY");
+    expect(res.headers()["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers()["x-powered-by"]).toBeUndefined();
+  });
+
   test("shows a persistent sidebar and no hamburger button", async ({ page }) => {
     await gotoReady(page, "/");
     const sidebar = page.getByRole("navigation", { name: "Menú principal" });
