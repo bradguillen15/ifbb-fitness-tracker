@@ -14,7 +14,8 @@
     "dev:local": "TURSO_DATABASE_URL=file:./ifbb-local.db pnpm db:seed && TURSO_DATABASE_URL=file:./ifbb-local.db next dev",
     "db:seed": "tsx scripts/seed-local.ts",
     "db:reset": "tsx scripts/seed-local.ts --reset",
-    "db:catalog": "tsx scripts/seed-catalog.ts"
+    "db:catalog": "tsx scripts/seed-catalog.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@libsql/client": "^0.17.4",

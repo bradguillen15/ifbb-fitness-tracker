@@ -1,0 +1,115 @@
+import { expect, test } from "@playwright/test";
+import { gotoReady, logSession, openMenu, signIn } from "./helpers";
+
+const LOCAL_KEY = "ifbb-fitness-tracker:v1";
+
+test.describe("guest mode", () => {
+  test("logs a full session and sees it on Home and Historial", async ({ page }) => {
+    await logSession(page, "e2e-guest-session");
+
+    await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toBeVisible();
+    await expect(page.getByText("66 reps").first()).toBeVisible();
+
+    await gotoReady(page, "/historial");
+    await expect(page.getByText("e2e-guest-session")).toBeVisible();
+    await expect(page.getByText("66", { exact: true }).first()).toBeVisible();
+  });
+
+  test("menu offers to create an account or sign in", async ({ page }) => {
+    await gotoReady(page, "/");
+    await openMenu(page);
+    await expect(page.getByRole("link", { name: "Crear cuenta" }).last()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ingresar" })).toBeVisible();
+  });
+});
+
+test.describe("accounts", () => {
+  test("registers a new account and signs in", async ({ page }) => {
+    const stamp = Date.now();
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Nombre").fill("Ana E2E");
+    await page.getByLabel("Usuario").fill(`ana_${stamp}`);
+    await page.getByLabel("Correo").fill(`ana.${stamp}@e2e.test`);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Mujer" }).click();
+    await page.getByRole("button", { name: "Plata" }).click();
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toHaveCount(0);
+    await openMenu(page);
+    await expect(page.getByText("Ana E2E")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
+  });
+
+  test("rejects a duplicate email in Spanish", async ({ page }) => {
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Nombre").fill("Otra Persona");
+    await page.getByLabel("Usuario").fill(`otra_${Date.now()}`);
+    await page.getByLabel("Correo").fill("atleta@demo.local");
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Hombre" }).click();
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+
+    await expect(page.getByText("Ya existe una cuenta con este correo.")).toBeVisible();
+    await expect(page).toHaveURL(/\/registro$/);
+  });
+
+  test("rejects a wrong password", async ({ page }) => {
+    await gotoReady(page, "/ingresar");
+    await page.getByLabel("Correo").fill("atleta@demo.local");
+    await page.getByLabel("Contraseña").fill("not-the-password");
+    await page.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await expect(page.getByText("Correo o contraseña incorrectos.")).toBeVisible();
+  });
+
+  test("demo user logs a session, sees it in Historial, and it lives in the database", async ({ page }) => {
+    await signIn(page, "atleta@demo.local");
+    await logSession(page, "e2e-atleta-session");
+
+    await gotoReady(page, "/historial");
+    await expect(page.getByText("e2e-atleta-session")).toBeVisible();
+    // The seeded history is still there next to the new session.
+    await expect(page.getByText(/16 sesiones/)).toBeVisible();
+
+    // Nothing was written to this browser.
+    expect(await page.evaluate((key) => window.localStorage.getItem(key), LOCAL_KEY)).toBeNull();
+
+    // Signing out brings back the empty guest view: the data is not in the browser.
+    await openMenu(page);
+    await page.getByRole("button", { name: "Cerrar sesión" }).click();
+    await expect(page.getByRole("link", { name: "Ingresar" })).toBeVisible();
+    await gotoReady(page, "/historial");
+    await expect(page.getByText("e2e-atleta-session")).toHaveCount(0);
+  });
+
+  test("each user only sees their own sessions", async ({ page }) => {
+    await signIn(page, "atleta2@demo.local");
+    await gotoReady(page, "/historial");
+    await expect(page.getByText(/\d+ sesiones, de la más reciente/)).toBeVisible();
+    await expect(page.getByText("e2e-atleta-session")).toHaveCount(0);
+    await expect(page.getByText("e2e-guest-upload")).toHaveCount(0);
+  });
+});
+
+test.describe("guest data upload (RF-26)", () => {
+  test("offers to upload browser sessions after signing in, then to clear them", async ({ page }) => {
+    await logSession(page, "e2e-guest-upload");
+
+    await signIn(page, "atleta2@demo.local");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(
+      "Tienes 1 sesión guardada en este navegador. ¿Subirlas a tu cuenta?",
+    );
+    await dialog.getByRole("button", { name: "Subir a mi cuenta" }).click();
+
+    await expect(dialog).toContainText("Se subieron 1 sesión a tu cuenta.");
+    await dialog.getByRole("button", { name: "Borrar de este navegador" }).click();
+    await expect(dialog).toBeHidden();
+
+    expect(await page.evaluate((key) => window.localStorage.getItem(key), LOCAL_KEY)).toBeNull();
+
+    await gotoReady(page, "/historial");
+    await expect(page.getByText("e2e-guest-upload")).toBeVisible();
+  });
+});
