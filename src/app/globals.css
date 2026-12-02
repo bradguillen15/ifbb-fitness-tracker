@@ -51,13 +51,15 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-button {
-  font-family: inherit;
-  cursor: pointer;
-}
+@layer base {
+  button {
+    font-family: inherit;
+    cursor: pointer;
+  }
 
-a {
-  color: var(--accent);
+  a {
+    color: var(--accent);
+  }
 }
 
 /* Numbers align in columns and do not jitter (design review #6) */
