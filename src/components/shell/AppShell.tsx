@@ -27,7 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <GuestDataPrompt />
         <Toaster
           theme="dark"
-          position="bottom-center"
+          position="top-center"
           toastOptions={{
             style: {
               background: "var(--surface)",

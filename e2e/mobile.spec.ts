@@ -32,8 +32,8 @@ test.describe("guest mode", () => {
     await expect(submit).toBeEnabled();
     for (let i = 0; i < 6; i++) await inputs.nth(i).fill("10");
     await page.getByLabel("Notas (opcional)").fill("e2e-second-session");
-    // The first save's toast can still cover the bottom button on phones.
-    await submit.press("Enter");
+    // Toasts sit at the top, so the first save's toast never covers this button.
+    await submit.click();
     await expect(page).toHaveURL(/\/$/);
 
     await gotoReady(page, "/historial");
