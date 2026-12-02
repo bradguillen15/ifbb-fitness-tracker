@@ -2,7 +2,8 @@ import type { Catalog, CatalogExercise, CategoryId } from "@/domain/types";
 
 /**
  * Static catalog mirroring docs/BRD.md ("Categorías: ejercicios y pesos").
- * Served by GET /api/catalog; later it becomes the admin-editable source.
+ * Single source for the database seed and the offline fallback of the client;
+ * the app itself reads the catalog from the database via GET /api/catalog.
  * `null` weight means body weight.
  */
 type Row = [name: string, male: number | null, female: number | null];
