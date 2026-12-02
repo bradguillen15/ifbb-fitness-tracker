@@ -45,8 +45,8 @@ Mode: off (no project or session configuration). Ordinary checks: `pnpm lint`, `
 - [x] T3 (7b9b4a0) App shell: side menu drawer, guest banner, toasts. Route: delegated
 - [x] T4 (9446e9d) Registrar sesión (create + edit). Route: delegated
 - [ ] T5 Home with total and per-exercise charts. Route: delegated
-- [x] T6 Historial with expand, edit, delete + undo. Route: delegated
-- [ ] T7 Perfil (local), Exportar, Importar pages + export reminder. Route: delegated
+- [x] T6 (1e9fe8a) Historial with expand, edit, delete + undo. Route: delegated
+- [x] T7 (6a4ba7e) Perfil (local), Exportar, Importar pages + export reminder. Route: delegated
 
 ## Acceptance criteria
 - Logging a full session on a 390px viewport takes under 1 minute.
@@ -56,7 +56,8 @@ Mode: off (no project or session configuration). Ordinary checks: `pnpm lint`, `
 - All checks pass.
 
 ## Progress
+- 2026-12-01: T1 ab69c41, T2 17c9799, T3 7b9b4a0, T4 9446e9d, T5 4d6cf7d, T6 1e9fe8a, T7 6a4ba7e. Checks: lint, typecheck, test (44 tests), build all pass. Route: delegated direct (single writer).
 - 2026-12-01: repo initialized, BRD and designs committed (939f969). Branch: main (user choice).
 
 ## Next step
-T1–T7 via one delegated writer.
+Manual review of the UI on a real phone; then push/PR under repository policy. Follow-ups: date filter in Historial (RF-19), Turso + accounts.
