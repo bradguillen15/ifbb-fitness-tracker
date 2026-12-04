@@ -12,7 +12,11 @@ export async function gotoReady(page: Page, path: string) {
 }
 
 /** Logs a full circuit of 11 reps per station (66 total) as the current user or guest. */
-export async function logSession(page: Page, notes: string) {
+export async function logSession(
+  page: Page,
+  notes: string,
+  type: "training" | "competition" = "training",
+) {
   await gotoReady(page, "/registrar");
 
   // A guest without a local profile first picks sex and category.
@@ -27,6 +31,7 @@ export async function logSession(page: Page, notes: string) {
   const inputs = page.getByLabel(/^Repeticiones de /);
   await expect(inputs).toHaveCount(6);
   for (let i = 0; i < 6; i++) await inputs.nth(i).fill("11");
+  await page.getByLabel("Tipo", { exact: true }).selectOption(type);
   await page.getByLabel("Notas (opcional)").fill(notes);
   await expect(page.getByText("66 reps").first()).toBeVisible();
   await page.getByRole("button", { name: "Guardar sesión" }).click();

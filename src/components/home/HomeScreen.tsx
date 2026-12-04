@@ -184,16 +184,18 @@ export function HomeScreen() {
           top={46}
           bottom={12}
           colorFor={(g) => CATEGORY_COLORS[g as CategoryId]}
+          isMedal={(i) => list[i].type === "competition"}
           ariaLabel={`Gráfica de repeticiones totales por sesión. ${list.length} ${
             list.length === 1 ? "sesión" : "sesiones"
           } en el rango. Usa las flechas para recorrer los puntos.`}
           emptyText="No hay sesiones en este rango."
-          tipMargin={70}
+          tipMargin={84}
           renderTip={(i) => (
             <span className="tnum">
               <strong>{list[i].totalReps} reps</strong> · {CATEGORY_LABELS[list[i].categoryId]}
               <br />
               {formatDateEs(list[i].date)}
+              {list[i].type === "competition" && " · Competencia"}
             </span>
           )}
         />
@@ -240,6 +242,7 @@ export function HomeScreen() {
           top={36}
           bottom={10}
           colorFor={() => CATEGORY_COLORS[exCategory]}
+          isMedal={(i) => series[i].session.type === "competition"}
           ariaLabel="Gráfica de repeticiones del ejercicio elegido. Usa las flechas para recorrer los puntos."
           emptyText="Sin sesiones de este ejercicio en el rango."
           tipMargin={60}

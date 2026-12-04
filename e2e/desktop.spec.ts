@@ -75,4 +75,16 @@ test.describe("desktop layout", () => {
     await chart.hover({ position: { x: box!.width / 2, y: box!.height / 2 } });
     await expect(page.locator(".chart-tip[data-visible='true']").first()).toBeVisible();
   });
+
+  test("marks competitions with a medal on the home charts", async ({ page }) => {
+    await logSession(page, "e2e-training");
+    const chart = page.getByRole("img", { name: /Gráfica de repeticiones totales/ });
+    await expect(chart).toBeVisible();
+    await expect(chart.getByTestId("chart-medal")).toHaveCount(0);
+
+    await logSession(page, "e2e-competition", "competition");
+    await expect(chart.getByTestId("chart-medal")).toHaveCount(1);
+    await chart.press("ArrowLeft");
+    await expect(page.locator(".chart-tip[data-visible='true']")).toContainText("Competencia");
+  });
 });

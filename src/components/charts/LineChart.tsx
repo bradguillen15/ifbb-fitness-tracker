@@ -19,6 +19,8 @@ interface LineChartProps {
   bottom: number;
   /** Maps a segment/point group to its stroke color. */
   colorFor: (group: string) => string;
+  /** Draws the point at `index` as a medal instead of a dot. */
+  isMedal?: (index: number) => boolean;
   ariaLabel: string;
   emptyText: string;
   /** Tooltip body for the point at `index`. */
@@ -48,6 +50,7 @@ export function LineChart({
   top,
   bottom,
   colorFor,
+  isMedal,
   ariaLabel,
   emptyText,
   renderTip,
@@ -179,18 +182,44 @@ export function LineChart({
             strokeLinecap="round"
           />
         ))}
-        {points.map((p, i) => (
-          <circle
-            key={i}
-            cx={p.x}
-            cy={p.y}
-            r={(i === lastIndex ? 6 : 4) + (tip.active === i ? 1.5 : 0)}
-            fill={colorFor(p.group)}
-            stroke="var(--surface)"
-            strokeWidth={2}
-          />
-        ))}
+        {points.map((p, i) =>
+          isMedal?.(i) ? (
+            <Medal key={i} x={p.x} y={p.y} color={colorFor(p.group)} active={tip.active === i} />
+          ) : (
+            <circle
+              key={i}
+              cx={p.x}
+              cy={p.y}
+              r={(i === lastIndex ? 6 : 4) + (tip.active === i ? 1.5 : 0)}
+              fill={colorFor(p.group)}
+              stroke="var(--surface)"
+              strokeWidth={2}
+            />
+          ),
+        )}
       </svg>
     </div>
+  );
+}
+
+/** Medal marker: the disc is centered on the data point and the ribbon hangs above it. */
+function Medal({ x, y, color, active }: { x: number; y: number; color: string; active: boolean }) {
+  return (
+    <g
+      data-testid="chart-medal"
+      transform={`translate(${x} ${y}) scale(${active ? 1.15 : 1})`}
+      stroke="var(--surface)"
+      strokeWidth={1.5}
+      strokeLinejoin="round"
+    >
+      <path d="M-7 -18h5l4 11h-5z" fill="var(--text)" />
+      <path d="M7 -18h-5l-4 11h5z" fill="var(--text)" />
+      <circle r={8} fill={color} strokeWidth={2} />
+      <path
+        d="M0 -4.5L1.3 -1.8L4.3 -1.4L2.1 0.7L2.6 3.6L0 2.2L-2.6 3.6L-2.1 0.7L-4.3 -1.4L-1.3 -1.8Z"
+        fill="var(--surface)"
+        stroke="none"
+      />
+    </g>
   );
 }
