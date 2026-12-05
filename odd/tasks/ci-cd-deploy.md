@@ -21,7 +21,7 @@ Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 ## Tasks
 - [x] T1 CI and CD workflows, `vercel.json`, README. Route: inline (small config files). Commit 04762dd. All checks passed in a clean clone; not yet run on GitHub.
 - [x] T2 Public GitHub repository created and `main` pushed. First CD run green (run 47451688046): checks and e2e passed, deploy skipped as intended.
-- [ ] T3 Turso production database, Vercel project, secrets, first deploy. Vercel project created and `vercel build --prod` passes locally. Turso database created. Pending: the user runs `scripts/setup-production.sh`, then the first deploy.
+- [x] T3 Turso database, Vercel project, keys (`scripts/setup-production.sh`) and first deploy. Live at https://ifbb-fitness-tracker.vercel.app (run 47537138811). Deploy needed Vercel CLI 68 for a project-scoped token. Commit 1c66df2.
 
 ## Engram mirror
-Pending.
+Pending (memory saves were blocked by a hook this session).
