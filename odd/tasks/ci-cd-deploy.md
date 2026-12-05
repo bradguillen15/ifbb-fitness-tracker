@@ -20,7 +20,7 @@ Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 
 ## Tasks
 - [x] T1 CI and CD workflows, `vercel.json`, README. Route: inline (small config files). Commit 04762dd. All checks passed in a clean clone; not yet run on GitHub.
-- [ ] T2 GitHub repository created and `main` pushed; pipeline green. Needs the user's approval.
+- [x] T2 Public GitHub repository created and `main` pushed. First CD run green (run 47451688046): checks and e2e passed, deploy skipped as intended.
 - [ ] T3 Turso production database, Vercel project, secrets, first deploy. Needs the user's accounts.
 
 ## Engram mirror
