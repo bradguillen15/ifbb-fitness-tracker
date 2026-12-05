@@ -97,7 +97,7 @@ Primera vez con e2e: `pnpm exec playwright install chromium`. Las pruebas e2e cr
 
 ### Despliegue
 
-El despliegue está apagado hasta que la variable de repositorio `DEPLOY_ENABLED` valga `true` en GitHub. Antes hay que configurar:
+El despliegue está apagado hasta que la variable de repositorio `DEPLOY_ENABLED` valga `true` en GitHub. `./scripts/setup-production.sh` configura todas estas claves y lo enciende:
 
 | Dónde | Valores |
 | --- | --- |
