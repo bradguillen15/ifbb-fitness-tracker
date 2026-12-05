@@ -19,7 +19,7 @@ The app has no remote, no pipeline and no production environment. The pipeline f
 Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e`, all from a clean clone.
 
 ## Tasks
-- [ ] T1 CI and CD workflows, `vercel.json`, README. Route: inline (small config files).
+- [x] T1 CI and CD workflows, `vercel.json`, README. Route: inline (small config files). Commit 04762dd. All checks passed in a clean clone; not yet run on GitHub.
 - [ ] T2 GitHub repository created and `main` pushed; pipeline green. Needs the user's approval.
 - [ ] T3 Turso production database, Vercel project, secrets, first deploy. Needs the user's accounts.
 
