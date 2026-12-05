@@ -76,14 +76,15 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Pinned major: a new CLI release must not change deploys on its own.
+      # Project-scoped tokens need a recent CLI. The CLI reads VERCEL_TOKEN from the environment.
       - name: Install Vercel CLI
-        run: npm install --global vercel@54
+        run: npm install --global vercel@68
 
       - name: Pull Vercel settings
-        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+        run: vercel pull --yes --environment=production
 
       - name: Build
-        run: vercel build --prod --token="$VERCEL_TOKEN"
+        run: vercel build --prod
 
       # After the build, so a broken build never leaves the database ahead of the app.
       - name: Migrate the production database
@@ -96,4 +97,4 @@ jobs:
           pnpm db:catalog
 
       - name: Deploy
-        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+        run: vercel deploy --prebuilt --prod
