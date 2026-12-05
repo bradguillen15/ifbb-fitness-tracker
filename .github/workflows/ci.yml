@@ -1,0 +1,51 @@
+name: CI
+
+# Fast checks for pull requests. CD reuses this workflow before every deploy.
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # `!cancelled()` reports every failing check at once instead of only the first.
+      - name: Lint
+        run: pnpm lint
+
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: pnpm test
+
+      # Before the typecheck: the build generates next-env.d.ts and the route types.
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: pnpm build
+
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: pnpm typecheck

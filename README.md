@@ -89,3 +89,17 @@ La semilla de demostración (`db:seed`) es solo local.
 | `pnpm test:e2e` | Playwright contra una base `file:./temp-e2e.db` desechable |
 
 Primera vez con e2e: `pnpm exec playwright install chromium`. Las pruebas e2e crean `temp-e2e.db`, la migran y la siembran con hashes de coste bajo, y la borran al terminar. Nunca leen ni escriben la base en la nube.
+
+## CI/CD
+
+- **CI** (`.github/workflows/ci.yml`): lint, pruebas unitarias, build y typecheck en cada pull request.
+- **CD** (`.github/workflows/cd.yml`): en cada push a `main` ejecuta CI, luego las pruebas e2e y, si todo pasa, migra Turso y despliega en Vercel.
+
+### Despliegue
+
+El despliegue está apagado hasta que la variable de repositorio `DEPLOY_ENABLED` valga `true` en GitHub. Antes hay que configurar:
+
+| Dónde | Valores |
+| --- | --- |
+| GitHub, secretos de Actions | `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` |
+| Vercel, entorno Production | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `AUTH_SECRET`, `AUTH_URL` |
