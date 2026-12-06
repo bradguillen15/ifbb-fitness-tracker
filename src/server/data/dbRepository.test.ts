@@ -165,6 +165,22 @@ describe("DbRepository", () => {
       expect(weights.find((w) => w.date === "2026-05-01")?.kg).toBe(77);
     });
 
+    it("accepts duplicate session ids and duplicate weight dates inside one upload (last wins)", async () => {
+      const first = { ...buildSession("dup-1", "2026-07-01"), notes: "first" };
+      const last = { ...buildSession("dup-1", "2026-07-01"), notes: "last" };
+      const result = await a.uploadGuestData({
+        sessions: [first, last],
+        bodyWeights: [
+          { date: "2026-07-01", kg: 70 },
+          { date: "2026-07-01", kg: 71 },
+        ],
+      });
+      expect(result).toEqual({ inserted: 1, skipped: 1 });
+      const data = await a.load();
+      expect(data.sessions.filter((s) => s.id === "dup-1").map((s) => s.notes)).toEqual(["last"]);
+      expect(data.profile!.bodyWeights.find((w) => w.date === "2026-07-01")?.kg).toBe(71);
+    });
+
     it("never overwrites another user's session that shares an id", async () => {
       const [victim] = (await b.load()).sessions;
       const clash = { ...buildSession(victim.id, "2026-06-01"), notes: "clash" };

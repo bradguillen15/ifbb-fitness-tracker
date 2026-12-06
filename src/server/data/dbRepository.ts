@@ -31,6 +31,13 @@ export class InvalidDataError extends Error {
   }
 }
 
+/**
+ * Caps on one guest upload, to bound the work a single request can trigger.
+ * Defined here, not in the "use server" action file, which may only export async functions.
+ */
+export const MAX_UPLOAD_SESSIONS = 5000;
+export const MAX_UPLOAD_WEIGHTS = 2000;
+
 export interface GuestUpload {
   sessions: Session[];
   bodyWeights: BodyWeightEntry[];
@@ -162,10 +169,14 @@ export class DbRepository implements Repository {
    * Sessions whose id is already in this account are skipped, so retrying is safe.
    */
   async uploadGuestData(upload: GuestUpload): Promise<GuestUploadResult> {
-    await this.assertKnownExercises(upload.sessions);
+    // A duplicate id would violate the primary key and fail the whole batch: last one wins.
+    const uniqueSessions = [...new Map(upload.sessions.map((s) => [s.id, s])).values()];
+    // Weights are unique per (user, date): last one wins.
+    const uniqueWeights = [...new Map(upload.bodyWeights.map((w) => [w.date, w])).values()];
+    await this.assertKnownExercises(uniqueSessions);
 
     const ownIds = new Set<string>();
-    for (const part of chunks(upload.sessions.map((s) => s.id))) {
+    for (const part of chunks(uniqueSessions.map((s) => s.id))) {
       const rows = await this.db
         .select({ id: sessions.id })
         .from(sessions)
@@ -173,11 +184,11 @@ export class DbRepository implements Repository {
       for (const row of rows) ownIds.add(row.id);
     }
 
-    const fresh = upload.sessions.filter((s) => !ownIds.has(s.id));
+    const fresh = uniqueSessions.filter((s) => !ownIds.has(s.id));
     const toInsert = await this.withoutForeignIds(fresh);
 
     const statements: BatchItem<"sqlite">[] = [];
-    for (const entry of upload.bodyWeights) {
+    for (const entry of uniqueWeights) {
       statements.push(
         this.db
           .insert(weightEntries)
