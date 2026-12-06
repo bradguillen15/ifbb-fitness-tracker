@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, lte, desc } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import { exercises, sessions, stationResults, users, weightEntries } from "@/db/schema";
 import type { Repository } from "@/data/repository";
-import { summarizeResults } from "@/domain/session";
+import { normalizeSession } from "@/domain/session";
 import {
   EMPTY_APP_DATA,
   type AppData,
@@ -150,11 +150,9 @@ export class DbRepository implements Repository {
     // Same answer for "missing" and "someone else's": no existence leak across users.
     if (existing && existing.userId !== this.userId) throw new NotFoundError("Session");
 
-    let next = session;
-    if (!existing && session.bodyWeightKg === null) {
-      next = { ...session, bodyWeightKg: await this.bodyWeightOn(session.date) };
-    }
-    await runBatch(this.db, this.sessionStatements(next, "upsert"));
+    // Only a new session borrows the body weight on record; an edit keeps its own.
+    const history = existing || session.bodyWeightKg !== null ? [] : await this.bodyWeightHistory();
+    await runBatch(this.db, this.sessionStatements(normalizeSession(session, history), "upsert"));
   }
 
   async deleteSession(id: string): Promise<void> {
@@ -185,7 +183,7 @@ export class DbRepository implements Repository {
     }
 
     const fresh = uniqueSessions.filter((s) => !ownIds.has(s.id));
-    const toInsert = await this.withoutForeignIds(fresh);
+    const toInsert = (await this.withoutForeignIds(fresh)).map((s) => normalizeSession(s, []));
 
     const statements: BatchItem<"sqlite">[] = [];
     for (const entry of uniqueWeights) {
@@ -237,7 +235,7 @@ export class DbRepository implements Repository {
   }
 
   private sessionStatements(session: Session, mode: "insert" | "upsert"): BatchItem<"sqlite">[] {
-    const { totalReps, complete } = summarizeResults(session.results);
+    const { totalReps, complete } = session;
     const row = {
       id: session.id,
       userId: this.userId,
@@ -287,15 +285,11 @@ export class DbRepository implements Repository {
     return statements;
   }
 
-  /** Latest recorded weight on or before `date`, from this user's entries. */
-  private async bodyWeightOn(date: string): Promise<number | null> {
-    const [entry] = await this.db
-      .select({ kg: weightEntries.kg })
+  private bodyWeightHistory(): Promise<BodyWeightEntry[]> {
+    return this.db
+      .select({ date: weightEntries.date, kg: weightEntries.kg })
       .from(weightEntries)
-      .where(and(eq(weightEntries.userId, this.userId), lte(weightEntries.date, date)))
-      .orderBy(desc(weightEntries.date))
-      .limit(1);
-    return entry?.kg ?? null;
+      .where(eq(weightEntries.userId, this.userId));
   }
 
   /** Every station must point at a catalog exercise of the session's own category. */

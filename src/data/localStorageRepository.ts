@@ -1,4 +1,5 @@
 import { EMPTY_APP_DATA, type AppData, type Profile, type Session } from "@/domain/types";
+import { normalizeSession } from "@/domain/session";
 import type { Repository } from "./repository";
 import { appDataSchema } from "./schema";
 
@@ -68,10 +69,15 @@ export class LocalStorageRepository implements Repository {
   async upsertSession(session: Session): Promise<void> {
     const data = this.read();
     const index = data.sessions.findIndex((s) => s.id === session.id);
+    // Same rule as the database: only a new session borrows the body weight on record.
+    const normalized = normalizeSession(
+      session,
+      index === -1 ? (data.profile?.bodyWeights ?? []) : [],
+    );
     const sessions =
       index === -1
-        ? [...data.sessions, session]
-        : data.sessions.map((s, i) => (i === index ? session : s));
+        ? [...data.sessions, normalized]
+        : data.sessions.map((s, i) => (i === index ? normalized : s));
     this.write({ ...data, sessions });
   }
 
