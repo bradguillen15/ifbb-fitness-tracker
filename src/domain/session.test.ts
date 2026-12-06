@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { catalog } from "@/data/catalog";
-import { CATEGORY_IDS, buildResults, formatWeight, getCategory } from "./catalog";
+import {
+  CATEGORY_IDS,
+  buildResults,
+  findExercise,
+  firstExerciseId,
+  formatWeight,
+  getCategory,
+} from "./catalog";
 import { bodyWeightAt, createSession, summarizeResults, updateSessionFields } from "./session";
 
 describe("catalog data", () => {
@@ -18,6 +25,13 @@ describe("catalog data", () => {
     const bronce = getCategory(catalog, "bronce")!;
     expect(bronce.exercises[3]).toMatchObject({ weightMaleKg: 12.5, weightFemaleKg: 7.5 });
     expect(bronce.exercises[0]).toMatchObject({ weightMaleKg: null, weightFemaleKg: null });
+  });
+  it("finds an exercise with its category and the first station of a category", () => {
+    const oro = getCategory(catalog, "oro")!;
+    expect(findExercise(catalog, oro.exercises[2].id)?.category.id).toBe("oro");
+    expect(findExercise(catalog, "nope")).toBeUndefined();
+    expect(firstExerciseId(catalog, "plata")).toBe(getCategory(catalog, "plata")!.exercises[0].id);
+    expect(firstExerciseId({ categories: [] }, "plata")).toBeUndefined();
   });
   it("formats weights", () => {
     expect(formatWeight(null)).toBe("Peso corporal");

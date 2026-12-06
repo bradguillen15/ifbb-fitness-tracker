@@ -46,6 +46,11 @@ export function findExercise(
   return undefined;
 }
 
+/** First station of a category, or `undefined` when the catalog has no such category. */
+export function firstExerciseId(catalog: Catalog, categoryId: CategoryId): string | undefined {
+  return getCategory(catalog, categoryId)?.exercises[0]?.id;
+}
+
 export function exerciseWeight(
   exercise: CatalogExercise,
   sex: Sex,
