@@ -25,7 +25,7 @@ Forecast ~600-800 authored lines; strategy single-pr (user asked for one PR). RD
 ## Tasks
 - [x] T1 Security fixes S1-S6 with unit tests. Route: delegated writer (many files).
 - [x] T2 Refactors R1-R5 with tests. Route: delegated writer (many files).
-- [ ] T3 Audit report doc. Route: inline.
+- [x] T3 Audit report doc (`docs/security-audit-2026-12-05.md`). Route: inline.
 
 ## Acceptance criteria
 - After Google linking an account that had a password, existing JWTs for it are rejected at the next recheck.
@@ -48,3 +48,6 @@ Forecast ~600-800 authored lines; strategy single-pr (user asked for one PR). RD
 
 ## Next step
 T3.
+
+## Final verification (2026-12-05)
+pnpm lint clean; pnpm typecheck clean; pnpm test 108 passed; pnpm test:e2e 18 passed; pnpm build ok (writer run). Delivered as one PR. Deferred findings listed in the audit report.
