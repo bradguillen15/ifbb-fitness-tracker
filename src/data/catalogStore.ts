@@ -2,7 +2,7 @@ import type { Catalog } from "@/domain/types";
 import { catalog as bundledCatalog } from "./catalog";
 import { catalogSchema } from "./schema";
 
-export type CatalogSnapshot =
+type CatalogSnapshot =
   | { status: "loading" }
   | { status: "ready"; catalog: Catalog; source: "api" | "fallback" };
 
@@ -12,7 +12,7 @@ const LOADING: CatalogSnapshot = { status: "loading" };
  * Fetches the catalog from GET /api/catalog once. If the request fails
  * (for example offline in the gym) the bundled copy keeps the app usable.
  */
-export class CatalogStore {
+class CatalogStore {
   private snapshot: CatalogSnapshot = LOADING;
   private readonly listeners = new Set<() => void>();
   private started = false;

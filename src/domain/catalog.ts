@@ -21,13 +21,6 @@ export const CATEGORY_COLORS: Record<CategoryId, string> = {
   oro: "#E2B33C",
 };
 
-/** Brighter bronze, readable as text on the dark background. */
-export const CATEGORY_TEXT_COLORS: Record<CategoryId, string> = {
-  bronce: "#E8955A",
-  plata: "#9AA3AD",
-  oro: "#E2B33C",
-};
-
 export function getCategory(
   catalog: Catalog,
   id: CategoryId,
