@@ -11,13 +11,17 @@ import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { TextField } from "@/components/ui/TextField";
 import { useAuth } from "@/hooks/useAuth";
 
-export function LoginScreen({ googleEnabled = false }: { googleEnabled?: boolean }) {
+export function LoginScreen({ googleEnabled }: { googleEnabled?: boolean }) {
   const router = useRouter();
   const auth = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  // Until the page knows whether Google is on and who is signed in, keep the form's space
+  // but hide it, so the first visible paint is already the final layout.
+  const ready = googleEnabled !== undefined && auth.status === "guest";
 
   useEffect(() => {
     if (auth.status === "user") router.replace("/");
@@ -54,7 +58,10 @@ export function LoginScreen({ googleEnabled = false }: { googleEnabled?: boolean
   return (
     <NarrowPage>
       <PageHeader title="Ingresar" />
-      <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS}`} noValidate>
+      <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS} ${ready ? "" : "invisible"}`}
+        aria-hidden={!ready}
+        noValidate
+      >
         <TextField
           id="correo-i"
           label="Correo"

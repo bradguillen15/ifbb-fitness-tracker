@@ -13,7 +13,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { registerAction } from "@/server/actions/register";
 import type { RegisterFieldErrors } from "@/server/auth/register";
 
-export function RegisterScreen({ googleEnabled = false }: { googleEnabled?: boolean }) {
+export function RegisterScreen({ googleEnabled }: { googleEnabled?: boolean }) {
   const router = useRouter();
   const auth = useAuth();
   const [email, setEmail] = useState("");
@@ -21,6 +21,10 @@ export function RegisterScreen({ googleEnabled = false }: { googleEnabled?: bool
   const [errors, setErrors] = useState<RegisterFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  // Until the page knows whether Google is on and who is signed in, keep the form's space
+  // but hide it, so the first visible paint is already the final layout.
+  const ready = googleEnabled !== undefined && auth.status === "guest";
 
   useEffect(() => {
     if (auth.status === "user") router.replace("/");
@@ -61,7 +65,10 @@ export function RegisterScreen({ googleEnabled = false }: { googleEnabled?: bool
   return (
     <NarrowPage>
       <PageHeader title="Crear cuenta" />
-      <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS}`} noValidate>
+      <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS} ${ready ? "" : "invisible"}`}
+        aria-hidden={!ready}
+        noValidate
+      >
         <TextField
           id="correo-r"
           label="Correo"

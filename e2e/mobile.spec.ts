@@ -104,6 +104,24 @@ test.describe("accounts", () => {
     }
   });
 
+  test("auth forms do not shift once visible", async ({ page }) => {
+    for (const path of ["/ingresar", "/registro"]) {
+      await gotoReady(page, path);
+      const submit = page.getByRole("button", { name: /^(Ingresar|Crear cuenta)$/ });
+      await expect(submit).toBeVisible();
+      const before = await submit.boundingBox();
+      await page.waitForLoadState("networkidle");
+      expect(await submit.boundingBox()).toEqual(before);
+    }
+  });
+
+  test("a signed-in user is redirected away from the login form", async ({ page }) => {
+    await signIn(page, "atleta@demo.local");
+    await page.goto("/ingresar");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByLabel("Correo")).toBeHidden();
+  });
+
   test("rejects a wrong password", async ({ page }) => {
     await gotoReady(page, "/ingresar");
     await page.getByLabel("Correo").fill("atleta@demo.local");
