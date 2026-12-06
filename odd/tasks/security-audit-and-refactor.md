@@ -23,7 +23,7 @@ Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 Forecast ~600-800 authored lines; strategy single-pr (user asked for one PR). RDD off (global).
 
 ## Tasks
-- [ ] T1 Security fixes S1-S6 with unit tests. Route: delegated writer (many files).
+- [x] T1 Security fixes S1-S6 with unit tests. Route: delegated writer (many files).
 - [ ] T2 Refactors R1-R5 with tests. Route: delegated writer (many files).
 - [ ] T3 Audit report doc. Route: inline.
 
@@ -35,6 +35,12 @@ Forecast ~600-800 authored lines; strategy single-pr (user asked for one PR). RD
 
 ## Progress
 - Audit + review done (findings in conversation, 2026-12-05).
+- T1 done (route: delegated writer). Commits: S1 e6a8fec (`auth_version`, migration `drizzle/0004_auth_version.sql`, plain ADD COLUMN), S2 bf6ae49, S3 fc1aef2, S4 dabca20, S5 bf25a34, S6 0f4895d. Checks: `pnpm lint` clean, `pnpm typecheck` clean, `pnpm test` 18 files / 102 tests passed, `pnpm build` succeeded.
+  - S2 decision: both email and IP keys are consumed before bcrypt (atomic upsert), blocked returns null early. Success resets the email key only; successful sign-ins now also count against the IP key (limit 20/15 min). `isBlocked` removed from the `RateLimiter` port.
+  - S1: recheck treats a missing `token.authVersion` as 0 via `isAuthVersionCurrent` (`src/server/auth/session.ts`).
+  - S4: byte limit shared as `passwordSchema` in `password.ts`; dummy hash memoized with `resolveBcryptRounds(process.env)`.
+  - S5: caps live in `dbRepository.ts` (a "use server" file may only export async functions); weights deduped by date, sessions by id, last wins.
+  - S6: Vercel secrets moved to the pull/build/deploy steps; Turso secrets were already step-scoped.
 
 ## Next step
-T1.
+T2.
