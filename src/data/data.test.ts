@@ -32,7 +32,16 @@ describe("LocalStorageRepository", () => {
 
     const again = await new LocalStorageRepository(storage).load();
     expect(again.profile).toEqual(profile);
-    expect(again.sessions).toEqual([s1, s2]);
+    // New sessions borrow the body weight on record, like the database repository.
+    expect(again.sessions).toEqual([s1, s2].map((s) => ({ ...s, bodyWeightKg: 61.5 })));
+  });
+
+  it("recomputes totals instead of trusting the client", async () => {
+    const repo = new LocalStorageRepository(createMemoryStorage());
+    const s = makeSession("1", "2026-11-01", "oro", repsFor(60));
+    await repo.upsertSession({ ...s, totalReps: 999, complete: false });
+    const [stored] = (await repo.load()).sessions;
+    expect(stored).toMatchObject({ totalReps: s.totalReps, complete: s.complete });
   });
 
   it("upserts by id and deletes", async () => {
@@ -74,7 +83,7 @@ describe("AppStore", () => {
     unsubscribe();
 
     const persisted = await new LocalStorageRepository(storage).load();
-    expect(persisted.sessions).toEqual([s]);
+    expect(persisted.sessions).toEqual([{ ...s, bodyWeightKg: 61.5 }]);
     expect(persisted.profile).toEqual(profile);
   });
 });

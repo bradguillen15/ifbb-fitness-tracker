@@ -32,6 +32,25 @@ export function bodyWeightAt(
   return best ? best.kg : null;
 }
 
+/**
+ * Canonical form of a session before it is stored, shared by every repository:
+ * totals are recomputed from the results (never trusted from the client) and a
+ * missing body weight is filled from `bodyWeights`. Pass an empty history to
+ * keep the body weight as is, e.g. when updating an existing session.
+ */
+export function normalizeSession(
+  session: Session,
+  bodyWeights: readonly BodyWeightEntry[],
+): Session {
+  const { totalReps, complete } = summarizeResults(session.results);
+  return {
+    ...session,
+    totalReps,
+    complete,
+    bodyWeightKg: session.bodyWeightKg ?? bodyWeightAt(bodyWeights, session.date),
+  };
+}
+
 export interface NewSessionInput {
   id: string;
   date: string;

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { exerciseWeight, formatWeight, getCategory } from "@/domain/catalog";
+import { MAX_REPS } from "@/domain/limits";
 import { STATION_COUNT, type Catalog, type CategoryId, type Sex, type SessionType } from "@/domain/types";
 
 export interface SessionFormValues {
@@ -32,7 +33,6 @@ interface SessionFormProps {
   onSubmit: (values: SessionFormValues) => Promise<void>;
 }
 
-const MAX_REPS = 999;
 const SEX_LABEL: Record<Sex, string> = { male: "hombre", female: "mujer" };
 
 const fieldClass =

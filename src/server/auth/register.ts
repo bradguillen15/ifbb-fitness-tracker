@@ -5,14 +5,11 @@ import type { Db } from "@/db/client";
 import { users } from "@/db/schema";
 import type { RateLimiter } from "@/server/security/rateLimit";
 import { REGISTER_IP_RULE } from "@/server/security/rules";
-import { hashPassword } from "./password";
+import { hashPassword, passwordSchema } from "./password";
 
 export const registerSchema = z.object({
   email: z.string().trim().toLowerCase().max(120).email("Escribe un correo válido."),
-  password: z
-    .string()
-    .min(8, "La contraseña debe tener al menos 8 caracteres.")
-    .max(72, "La contraseña puede tener hasta 72 caracteres."),
+  password: passwordSchema.min(8, "La contraseña debe tener al menos 8 caracteres."),
 });
 
 export type RegisterField = keyof z.infer<typeof registerSchema>;

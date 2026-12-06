@@ -8,7 +8,13 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { TONE_CLASS } from "@/components/ui/tone";
-import { CATEGORY_COLORS, CATEGORY_IDS, CATEGORY_LABELS } from "@/domain/catalog";
+import {
+  CATEGORY_COLORS,
+  CATEGORY_IDS,
+  CATEGORY_LABELS,
+  findExercise,
+  firstExerciseId,
+} from "@/domain/catalog";
 import { formatDateEs, todayISO } from "@/domain/dates";
 import {
   DEFAULT_RANGE,
@@ -46,7 +52,10 @@ export function HomeScreen() {
   const [range, setRange] = useState<RangeId>(DEFAULT_RANGE);
   const [pickedExercise, setPickedExercise] = useState<string | null>(null);
 
-  const exerciseId = pickedExercise ?? `${data.profile?.mainCategory ?? "bronce"}-1`;
+  const exerciseId =
+    pickedExercise ??
+    (catalog ? firstExerciseId(catalog, data.profile?.mainCategory ?? "bronce") : undefined) ??
+    "";
 
   // Computed only once storage is read: the current date must never be part of the prerender.
   const view = useMemo(() => {
@@ -128,7 +137,7 @@ export function HomeScreen() {
   const exLast = series[series.length - 1];
   const exDelta = exLast ? (exDeltas.get(exLast.session.id) ?? null) : null;
   const exBest = bests.byExercise[exerciseId];
-  const exCategory = (exerciseId.split("-")[0] as CategoryId) ?? "bronce";
+  const exCategory = findExercise(catalog, exerciseId)?.category.id ?? "bronce";
   const exData = series.map((p) => ({ value: p.reps, group: p.session.categoryId }));
   const lastSessionDate = data.sessions.reduce((latest, s) => (s.date > latest ? s.date : latest), "");
 

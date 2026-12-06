@@ -49,6 +49,8 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   /** Null for accounts created through Google: they cannot sign in with a password. */
   passwordHash: text("password_hash"),
+  /** Bumped when credentials are invalidated (e.g. password removed by a Google link): older JWTs stop working. */
+  authVersion: integer("auth_version").notNull().default(0),
   role: text("role", { enum: ["competitor", "admin"] })
     .notNull()
     .default("competitor"),

@@ -3,21 +3,30 @@ import type { Db } from "@/db/client";
 import { findUserByEmail } from "@/server/data/users";
 import type { RateLimiter } from "@/server/security/rateLimit";
 import { SIGN_IN_EMAIL_RULE, SIGN_IN_IP_RULE } from "@/server/security/rules";
-import { verifyPassword } from "./password";
+import { hashPassword, passwordSchema, resolveBcryptRounds, verifyPassword } from "./password";
 
 const credentialsSchema = z.object({
   email: z.string().min(1).max(120),
-  password: z.string().min(1).max(72),
+  password: passwordSchema.min(1),
 });
 
-/** Real bcrypt hash (cost 10) of a throwaway string; only used to equalize response time. */
-const DUMMY_HASH = "$2b$10$QPrqKy563WvR2SsEVJFHqeutDLXPvUJ2eytTWldssKQuWOJ0T/Ngq";
+let dummyHash: Promise<string> | undefined;
+
+/**
+ * Hash of a throwaway string at the configured cost, computed once. Only used to
+ * equalize response time, so its cost must match real hashes (`BCRYPT_ROUNDS`).
+ */
+function getDummyHash(): Promise<string> {
+  dummyHash ??= hashPassword("dummy-password-for-timing", resolveBcryptRounds(process.env));
+  return dummyHash;
+}
 
 export interface AuthenticatedUser {
   id: string;
   name: string;
   email: string;
   role: "competitor" | "admin";
+  authVersion: number;
 }
 
 /**
@@ -38,20 +47,22 @@ export async function authenticateCredentials(
   const emailKey = `signin:email:${email}`;
   const ipKey = `signin:ip:${ip}`;
 
-  if ((await limiter.isBlocked(emailKey, SIGN_IN_EMAIL_RULE)) || (await limiter.isBlocked(ipKey, SIGN_IN_IP_RULE))) {
-    return null;
-  }
+  // Count the attempt BEFORE the slow bcrypt compare: consume is atomic, so parallel
+  // requests cannot all slip past a check-then-act gap. Successful sign-ins also count
+  // against the IP key (the email key is reset on success); the IP limit is generous.
+  const [emailHit, ipHit] = await Promise.all([
+    limiter.consume(emailKey, SIGN_IN_EMAIL_RULE),
+    limiter.consume(ipKey, SIGN_IN_IP_RULE),
+  ]);
+  if (!emailHit.allowed || !ipHit.allowed) return null;
 
   const user = await findUserByEmail(db, email);
   // Always run one bcrypt compare, so timing does not reveal whether the account
   // exists or has a password (Google-only accounts have no hash).
-  const passwordOk = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
+  const passwordOk = await verifyPassword(parsed.data.password, user?.passwordHash ?? (await getDummyHash()));
 
-  if (!user?.passwordHash || !passwordOk) {
-    await Promise.all([limiter.consume(emailKey, SIGN_IN_EMAIL_RULE), limiter.consume(ipKey, SIGN_IN_IP_RULE)]);
-    return null;
-  }
+  if (!user?.passwordHash || !passwordOk) return null;
 
   await limiter.reset(emailKey);
-  return { id: user.id, name: user.name, email: user.email, role: user.role };
+  return { id: user.id, name: user.name, email: user.email, role: user.role, authVersion: user.authVersion };
 }

@@ -6,7 +6,9 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
+import { SexPicker } from "@/components/ui/SexPicker";
 import { formatDateEs, todayISO } from "@/domain/dates";
+import { MAX_BODY_WEIGHT_KG, MIN_BODY_WEIGHT_KG } from "@/domain/limits";
 import type { BodyWeightEntry, CategoryId, Profile, Sex } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
 
@@ -15,7 +17,7 @@ const fieldClass =
 
 function parseKg(raw: string): number | null {
   const n = Number(raw.replace(",", "."));
-  return Number.isFinite(n) && n >= 20 && n <= 400 ? Math.round(n * 10) / 10 : null;
+  return Number.isFinite(n) && n >= MIN_BODY_WEIGHT_KG && n <= MAX_BODY_WEIGHT_KG ? Math.round(n * 10) / 10 : null;
 }
 
 export function PerfilScreen() {
@@ -59,7 +61,7 @@ function ProfileForm({
   const addWeight = () => {
     const kg = parseKg(weightInput);
     if (kg === null) {
-      setError("Escribe un peso válido en kg (entre 20 y 400).");
+      setError(`Escribe un peso válido en kg (entre ${MIN_BODY_WEIGHT_KG} y ${MAX_BODY_WEIGHT_KG}).`);
       return;
     }
     if (!weightDate) {
@@ -108,34 +110,11 @@ function ProfileForm({
         />
       </div>
 
-      <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-        <legend className="mb-1.5 p-0 text-[12px] text-muted">Sexo</legend>
-        <div className="flex gap-2">
-          {(
-            [
-              ["male", "Hombre"],
-              ["female", "Mujer"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={sex === value}
-              onClick={() => setSex(value)}
-              className={`pressable h-11 flex-1 rounded-[10px] border font-semibold ${
-                sex === value
-                  ? "border-text bg-text text-bg"
-                  : "hover-border border-border bg-surface text-text lg:bg-bg"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <span className="text-[12px] text-muted">
-          Define los pesos de los ejercicios. Las sesiones ya registradas conservan los suyos.
-        </span>
-      </fieldset>
+      <SexPicker
+        value={sex}
+        onChange={setSex}
+        hint="Define los pesos de los ejercicios. Las sesiones ya registradas conservan los suyos."
+      />
 
       <div className="flex flex-col gap-1.5">
         <span className="text-[12px] text-muted">Categoría principal</span>

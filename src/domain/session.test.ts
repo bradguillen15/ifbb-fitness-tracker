@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { catalog } from "@/data/catalog";
-import { CATEGORY_IDS, buildResults, formatWeight, getCategory } from "./catalog";
-import { bodyWeightAt, createSession, summarizeResults, updateSessionFields } from "./session";
+import {
+  CATEGORY_IDS,
+  buildResults,
+  findExercise,
+  firstExerciseId,
+  formatWeight,
+  getCategory,
+} from "./catalog";
+import {
+  bodyWeightAt,
+  createSession,
+  normalizeSession,
+  summarizeResults,
+  updateSessionFields,
+} from "./session";
 
 describe("catalog data", () => {
   it("has 3 categories with 6 ordered exercises each", () => {
@@ -18,6 +31,13 @@ describe("catalog data", () => {
     const bronce = getCategory(catalog, "bronce")!;
     expect(bronce.exercises[3]).toMatchObject({ weightMaleKg: 12.5, weightFemaleKg: 7.5 });
     expect(bronce.exercises[0]).toMatchObject({ weightMaleKg: null, weightFemaleKg: null });
+  });
+  it("finds an exercise with its category and the first station of a category", () => {
+    const oro = getCategory(catalog, "oro")!;
+    expect(findExercise(catalog, oro.exercises[2].id)?.category.id).toBe("oro");
+    expect(findExercise(catalog, "nope")).toBeUndefined();
+    expect(firstExerciseId(catalog, "plata")).toBe(getCategory(catalog, "plata")!.exercises[0].id);
+    expect(firstExerciseId({ categories: [] }, "plata")).toBeUndefined();
   });
   it("formats weights", () => {
     expect(formatWeight(null)).toBe("Peso corporal");
@@ -87,5 +107,45 @@ describe("sessions", () => {
     expect(edited.complete).toBe(false);
     expect(edited.bodyWeightKg).toBe(59);
     expect(edited.type).toBe("competition");
+  });
+});
+
+describe("normalizeSession", () => {
+  const plata = getCategory(catalog, "plata")!;
+  const history = [
+    { date: "2026-10-01", kg: 80 },
+    { date: "2026-11-01", kg: 78 },
+  ];
+  const base = createSession({
+    id: "s1",
+    date: "2026-11-15",
+    category: plata,
+    type: "training",
+    sex: "male",
+    bodyWeightHistory: [],
+    reps: [10, 10, 10, 10, 10, 10],
+    notes: "",
+  });
+
+  it("recomputes totals from the results instead of trusting the input", () => {
+    const tampered = { ...base, totalReps: 999, complete: false };
+    expect(normalizeSession(tampered, [])).toMatchObject({ totalReps: 60, complete: true });
+  });
+
+  it("marks a session with an empty station as incomplete", () => {
+    const partial = { ...base, results: base.results.map((r, i) => (i === 0 ? { ...r, reps: null } : r)) };
+    expect(normalizeSession({ ...partial, complete: true }, [])).toMatchObject({
+      totalReps: 50,
+      complete: false,
+    });
+  });
+
+  it("fills a missing body weight from the latest entry on or before the date", () => {
+    expect(normalizeSession(base, history).bodyWeightKg).toBe(78);
+  });
+
+  it("keeps an existing body weight and leaves it null without history", () => {
+    expect(normalizeSession({ ...base, bodyWeightKg: 70 }, history).bodyWeightKg).toBe(70);
+    expect(normalizeSession(base, []).bodyWeightKg).toBeNull();
   });
 });

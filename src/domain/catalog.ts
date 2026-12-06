@@ -7,7 +7,7 @@ import type {
   SessionResult,
 } from "./types";
 
-export const CATEGORY_IDS: readonly CategoryId[] = ["bronce", "plata", "oro"];
+export const CATEGORY_IDS = ["bronce", "plata", "oro"] as const satisfies readonly CategoryId[];
 
 export const CATEGORY_LABELS: Record<CategoryId, string> = {
   bronce: "Bronce",
@@ -17,13 +17,6 @@ export const CATEGORY_LABELS: Record<CategoryId, string> = {
 
 export const CATEGORY_COLORS: Record<CategoryId, string> = {
   bronce: "#C8742B",
-  plata: "#9AA3AD",
-  oro: "#E2B33C",
-};
-
-/** Brighter bronze, readable as text on the dark background. */
-export const CATEGORY_TEXT_COLORS: Record<CategoryId, string> = {
-  bronce: "#E8955A",
   plata: "#9AA3AD",
   oro: "#E2B33C",
 };
@@ -44,6 +37,11 @@ export function findExercise(
     if (exercise) return { category, exercise };
   }
   return undefined;
+}
+
+/** First station of a category, or `undefined` when the catalog has no such category. */
+export function firstExerciseId(catalog: Catalog, categoryId: CategoryId): string | undefined {
+  return getCategory(catalog, categoryId)?.exercises[0]?.id;
 }
 
 export function exerciseWeight(

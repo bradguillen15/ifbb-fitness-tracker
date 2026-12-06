@@ -5,6 +5,7 @@ import Google from "next-auth/providers/google";
 import { getDb } from "@/db/client";
 import { isGoogleConfigured, upsertGoogleUser, type GoogleProfile } from "@/server/auth/google";
 import { authenticateCredentials } from "@/server/auth/credentials";
+import { isAuthVersionCurrent } from "@/server/auth/session";
 import { resolveAuthSecret } from "@/server/auth/secret";
 import { findUserById } from "@/server/data/users";
 import { clientIpFrom } from "@/server/security/clientIp";
@@ -53,9 +54,11 @@ export const { handlers, auth } = NextAuth({
         if (!dbUser) throw new Error("Google sign-in without a verified email");
         token.sub = dbUser.id;
         token.role = dbUser.role;
+        token.authVersion = dbUser.authVersion;
       } else if (user?.id) {
         token.sub = user.id;
         token.role = user.role;
+        token.authVersion = user.authVersion ?? 0;
       }
       if (user?.id || account) {
         token.checkedAt = Date.now();
@@ -65,7 +68,7 @@ export const { handlers, auth } = NextAuth({
       // session and role changes apply. Returning null makes Auth.js clear the cookie.
       if (!token.checkedAt || Date.now() - token.checkedAt > USER_RECHECK_MS) {
         const dbUser = token.sub ? await findUserById(getDb(), token.sub) : null;
-        if (!dbUser) return null;
+        if (!dbUser || !isAuthVersionCurrent(token.authVersion, dbUser.authVersion)) return null;
         token.role = dbUser.role;
         token.checkedAt = Date.now();
       }

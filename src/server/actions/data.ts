@@ -7,6 +7,8 @@ import { getDb } from "@/db/client";
 import type { AppData } from "@/domain/types";
 import {
   DbRepository,
+  MAX_UPLOAD_SESSIONS,
+  MAX_UPLOAD_WEIGHTS,
   type GuestUploadResult,
 } from "@/server/data/dbRepository";
 
@@ -23,8 +25,8 @@ async function repository(): Promise<DbRepository> {
 }
 
 const uploadSchema = z.object({
-  sessions: z.array(sessionSchema).max(5000),
-  bodyWeights: profileSchema.shape.bodyWeights.max(2000),
+  sessions: z.array(sessionSchema).max(MAX_UPLOAD_SESSIONS),
+  bodyWeights: profileSchema.shape.bodyWeights.max(MAX_UPLOAD_WEIGHTS),
 });
 
 export async function loadDataAction(): Promise<AppData> {

@@ -1,5 +1,6 @@
 export type CategoryId = "bronce" | "plata" | "oro";
-export type Sex = "male" | "female";
+export const SEXES = ["male", "female"] as const;
+export type Sex = (typeof SEXES)[number];
 export type SessionType = "training" | "competition";
 
 /** Number of stations in every category circuit. */
