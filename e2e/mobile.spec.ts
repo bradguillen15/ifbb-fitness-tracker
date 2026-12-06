@@ -161,4 +161,27 @@ test.describe("guest data upload (RF-26)", () => {
     await gotoReady(page, "/historial");
     await expect(page.getByText("e2e-guest-upload")).toBeVisible();
   });
+
+  test("a new email account receives the guest profile and session, with no profile setup", async ({ page }) => {
+    await logSession(page, "e2e-guest-profile-upload");
+
+    const stamp = Date.now();
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Correo").fill(`carla.${stamp}@e2e.test`);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Subir a mi cuenta" }).click();
+    await expect(dialog).toContainText("Se subieron 1 sesión a tu cuenta.");
+    await dialog.getByRole("button", { name: "Conservar" }).click();
+
+    await gotoReady(page, "/historial");
+    await expect(page.getByText("e2e-guest-profile-upload")).toBeVisible();
+
+    await gotoReady(page, "/registrar");
+    await expect(page.getByLabel(/^Repeticiones de /).first()).toBeVisible();
+    await expect(page.getByText("Antes de empezar")).toHaveCount(0);
+  });
 });

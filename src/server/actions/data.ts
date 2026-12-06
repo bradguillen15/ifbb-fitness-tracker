@@ -27,6 +27,7 @@ async function repository(): Promise<DbRepository> {
 const uploadSchema = z.object({
   sessions: z.array(sessionSchema).max(MAX_UPLOAD_SESSIONS),
   bodyWeights: profileSchema.shape.bodyWeights.max(MAX_UPLOAD_WEIGHTS),
+  profile: profileSchema.pick({ sex: true, mainCategory: true }).nullable().optional(),
 });
 
 export async function loadDataAction(): Promise<AppData> {

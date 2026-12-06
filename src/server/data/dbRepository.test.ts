@@ -165,6 +165,49 @@ describe("DbRepository", () => {
       expect(weights.find((w) => w.date === "2026-05-01")?.kg).toBe(77);
     });
 
+    describe("guest profile", () => {
+      const insertUser = (id: string, extra: { sex?: "male" | "female"; mainCategory?: string } = {}) =>
+        temp.db.insert(users).values({ id, name: `${id}.name`, email: `${id}@e2e.test`, passwordHash: null, ...extra });
+
+      it("fills a missing profile and keeps the account name", async () => {
+        await insertUser("profile-new");
+        const repo = new DbRepository(temp.db, "profile-new");
+        await repo.uploadGuestData({
+          sessions: [],
+          bodyWeights: [],
+          profile: { sex: "female", mainCategory: "oro" },
+        });
+        expect((await repo.load()).profile).toEqual({
+          name: "profile-new.name",
+          sex: "female",
+          mainCategory: "oro",
+          bodyWeights: [],
+        });
+      });
+
+      it("does not overwrite an existing profile", async () => {
+        const before = (await a.load()).profile!;
+        await a.uploadGuestData({
+          sessions: [],
+          bodyWeights: [],
+          profile: { sex: before.sex === "male" ? "female" : "male", mainCategory: "oro" },
+        });
+        const after = (await a.load()).profile!;
+        expect(after.sex).toBe(before.sex);
+        expect(after.mainCategory).toBe(before.mainCategory);
+        expect(after.name).toBe(before.name);
+      });
+
+      it("works without a profile and leaves the account without one", async () => {
+        await insertUser("profile-none");
+        const repo = new DbRepository(temp.db, "profile-none");
+        await repo.uploadGuestData({ sessions: [buildSession("none-1", "2026-08-01")], bodyWeights: [] });
+        const data = await repo.load();
+        expect(data.profile).toBeNull();
+        expect(data.sessions).toHaveLength(1);
+      });
+    });
+
     it("accepts duplicate session ids and duplicate weight dates inside one upload (last wins)", async () => {
       const first = { ...buildSession("dup-1", "2026-07-01"), notes: "first" };
       const last = { ...buildSession("dup-1", "2026-07-01"), notes: "last" };

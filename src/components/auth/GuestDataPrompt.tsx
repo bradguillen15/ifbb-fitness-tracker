@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { clearGuestData, markUploaded, pendingGuestSessions, readUploadedIds } from "@/data/guestUpload";
 import { getBrowserStorage, LocalStorageRepository } from "@/data/localStorageRepository";
 import { reloadAccountStore, reloadGuestStore } from "@/data/stores";
-import type { BodyWeightEntry, Session } from "@/domain/types";
+import type { BodyWeightEntry, CategoryId, Session, Sex } from "@/domain/types";
 import { useAuth } from "@/hooks/useAuth";
 import { uploadGuestDataAction } from "@/server/actions/data";
 
@@ -19,6 +19,7 @@ interface Offer {
   userId: string;
   sessions: Session[];
   bodyWeights: BodyWeightEntry[];
+  profile: { sex: Sex; mainCategory: CategoryId } | null;
   phase: Phase;
 }
 
@@ -49,11 +50,16 @@ export function GuestDataPrompt() {
     void new LocalStorageRepository(storage).load().then((data) => {
       if (cancelled) return;
       const pending = pendingGuestSessions(data.sessions, readUploadedIds(storage, userId));
+      // Decision: the offer only appears when there are pending sessions (the reported
+      // scenario). Profile and weights ride along; tracking them separately is not worth it.
       if (pending.length === 0) return;
       setOffer({
         userId,
         sessions: pending,
         bodyWeights: data.profile?.bodyWeights ?? [],
+        profile: data.profile
+          ? { sex: data.profile.sex, mainCategory: data.profile.mainCategory }
+          : null,
         phase: { name: "ask" },
       });
     });
@@ -81,6 +87,7 @@ export function GuestDataPrompt() {
       const result = await uploadGuestDataAction({
         sessions: offer.sessions,
         bodyWeights: offer.bodyWeights,
+        profile: offer.profile,
       });
       markUploaded(getBrowserStorage(), offer.userId, offer.sessions.map((s) => s.id));
       await reloadAccountStore(offer.userId).catch(() => undefined);

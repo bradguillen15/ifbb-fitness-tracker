@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import { exercises, sessions, stationResults, users, weightEntries } from "@/db/schema";
@@ -41,6 +41,8 @@ export const MAX_UPLOAD_WEIGHTS = 2000;
 export interface GuestUpload {
   sessions: Session[];
   bodyWeights: BodyWeightEntry[];
+  /** Guest sex and category; fills only what the account does not have yet. */
+  profile?: Pick<Profile, "sex" | "mainCategory"> | null;
 }
 
 export interface GuestUploadResult {
@@ -186,6 +188,19 @@ export class DbRepository implements Repository {
     const toInsert = (await this.withoutForeignIds(fresh)).map((s) => normalizeSession(s, []));
 
     const statements: BatchItem<"sqlite">[] = [];
+    if (upload.profile) {
+      // COALESCE keeps an existing value: the account's profile is never overwritten,
+      // and the name is never touched.
+      statements.push(
+        this.db
+          .update(users)
+          .set({
+            sex: sql`coalesce(${users.sex}, ${upload.profile.sex})`,
+            mainCategory: sql`coalesce(${users.mainCategory}, ${upload.profile.mainCategory})`,
+          })
+          .where(eq(users.id, this.userId)),
+      );
+    }
     for (const entry of uniqueWeights) {
       statements.push(
         this.db
