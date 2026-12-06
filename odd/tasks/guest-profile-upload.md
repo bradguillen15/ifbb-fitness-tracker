@@ -18,12 +18,16 @@ The guest upload (`GuestDataPrompt` -> `uploadGuestDataAction` -> `DbRepository.
 Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
 
 ## Tasks
-- [ ] T1 Upload guest profile, apply only missing fields, unit + e2e tests. Route: delegated writer (action, repository, prompt, tests, e2e).
+- [x] T1 Upload guest profile, apply only missing fields, unit + e2e tests. Route: delegated writer (action, repository, prompt, tests, e2e).
 
 ## Acceptance criteria
 - A new account with no profile receives the guest's sex and category on upload.
 - An account with a profile keeps it unchanged.
 - All checks pass.
 
+## Progress
+- T1 done in 4ce1a85 (route: delegated writer). Checks: lint, typecheck, test (111 passed), test:e2e (19 passed), build: all pass.
+- Decisions: profile is optional/nullable in the payload; server applies `coalesce(users.col, guest value)` per column in the same batch (never overwrites, name untouched); prompt still appears only when sessions are pending (profile and weights ride along).
+
 ## Next step
-T1.
+Review and delivery (push/PR) by the user.
