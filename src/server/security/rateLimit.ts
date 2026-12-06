@@ -12,8 +12,6 @@ export interface RateLimitRule {
 export interface RateLimiter {
   /** Counts one hit and reports whether it is still within the rule. */
   consume(key: string, rule: RateLimitRule): Promise<{ allowed: boolean }>;
-  /** Read-only: true when the key already used up its hits in the current window. */
-  isBlocked(key: string, rule: RateLimitRule): Promise<boolean>;
   reset(key: string): Promise<void>;
 }
 
@@ -40,12 +38,6 @@ export class DbRateLimiter implements RateLimiter {
       })
       .returning({ count: rateLimits.count });
     return { allowed: row.count <= rule.limit };
-  }
-
-  async isBlocked(key: string, rule: RateLimitRule): Promise<boolean> {
-    const [row] = await this.db.select().from(rateLimits).where(eq(rateLimits.key, key));
-    if (!row || row.windowStart <= this.now() - rule.windowMs) return false;
-    return row.count >= rule.limit;
   }
 
   async reset(key: string): Promise<void> {

@@ -20,17 +20,14 @@ describe("DbRateLimiter", () => {
     expect((await limiter.consume("a", rule)).allowed).toBe(true);
     expect((await limiter.consume("a", rule)).allowed).toBe(true);
     expect((await limiter.consume("a", rule)).allowed).toBe(false);
-    expect(await limiter.isBlocked("a", rule)).toBe(true);
   });
 
   it("keeps keys independent", async () => {
-    expect(await limiter.isBlocked("b", rule)).toBe(false);
     expect((await limiter.consume("b", rule)).allowed).toBe(true);
   });
 
   it("starts a new window after it expires", async () => {
     now += 1001;
-    expect(await limiter.isBlocked("a", rule)).toBe(false);
     expect((await limiter.consume("a", rule)).allowed).toBe(true);
   });
 
@@ -42,9 +39,9 @@ describe("DbRateLimiter", () => {
   it("reset clears the counter", async () => {
     await limiter.consume("d", rule);
     await limiter.consume("d", rule);
-    expect(await limiter.isBlocked("d", rule)).toBe(true);
+    expect((await limiter.consume("d", rule)).allowed).toBe(false);
     await limiter.reset("d");
-    expect(await limiter.isBlocked("d", rule)).toBe(false);
+    expect((await limiter.consume("d", rule)).allowed).toBe(true);
   });
 });
 

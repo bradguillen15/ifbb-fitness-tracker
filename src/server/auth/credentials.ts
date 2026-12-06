@@ -39,19 +39,21 @@ export async function authenticateCredentials(
   const emailKey = `signin:email:${email}`;
   const ipKey = `signin:ip:${ip}`;
 
-  if ((await limiter.isBlocked(emailKey, SIGN_IN_EMAIL_RULE)) || (await limiter.isBlocked(ipKey, SIGN_IN_IP_RULE))) {
-    return null;
-  }
+  // Count the attempt BEFORE the slow bcrypt compare: consume is atomic, so parallel
+  // requests cannot all slip past a check-then-act gap. Successful sign-ins also count
+  // against the IP key (the email key is reset on success); the IP limit is generous.
+  const [emailHit, ipHit] = await Promise.all([
+    limiter.consume(emailKey, SIGN_IN_EMAIL_RULE),
+    limiter.consume(ipKey, SIGN_IN_IP_RULE),
+  ]);
+  if (!emailHit.allowed || !ipHit.allowed) return null;
 
   const user = await findUserByEmail(db, email);
   // Always run one bcrypt compare, so timing does not reveal whether the account
   // exists or has a password (Google-only accounts have no hash).
   const passwordOk = await verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
 
-  if (!user?.passwordHash || !passwordOk) {
-    await Promise.all([limiter.consume(emailKey, SIGN_IN_EMAIL_RULE), limiter.consume(ipKey, SIGN_IN_IP_RULE)]);
-    return null;
-  }
+  if (!user?.passwordHash || !passwordOk) return null;
 
   await limiter.reset(emailKey);
   return { id: user.id, name: user.name, email: user.email, role: user.role, authVersion: user.authVersion };
