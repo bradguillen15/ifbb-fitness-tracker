@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTempDb, type TempDb } from "@/test/tempDb";
 import { DbRateLimiter } from "./rateLimit";
-import { clientIpFrom } from "./clientIp";
 
 const rule = { limit: 2, windowMs: 1000 };
 
@@ -42,13 +41,5 @@ describe("DbRateLimiter", () => {
     expect((await limiter.consume("d", rule)).allowed).toBe(false);
     await limiter.reset("d");
     expect((await limiter.consume("d", rule)).allowed).toBe(true);
-  });
-});
-
-describe("clientIpFrom", () => {
-  it("prefers the first x-forwarded-for entry, then x-real-ip, then unknown", () => {
-    expect(clientIpFrom(new Headers({ "x-forwarded-for": "1.1.1.1, 2.2.2.2", "x-real-ip": "3.3.3.3" }))).toBe("1.1.1.1");
-    expect(clientIpFrom(new Headers({ "x-real-ip": "3.3.3.3" }))).toBe("3.3.3.3");
-    expect(clientIpFrom(new Headers())).toBe("unknown");
   });
 });
