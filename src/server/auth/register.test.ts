@@ -33,6 +33,14 @@ describe("registerUser", () => {
     expect(await verifyPassword("contraseña-segura", row.passwordHash!)).toBe(true);
   });
 
+  it("rejects passwords over 72 UTF-8 bytes, counting bytes and not characters", async () => {
+    const ok = await registerUser(temp.db, { email: "bytes.ok@correo.com", password: "a".repeat(72) }, 4);
+    expect(ok.ok).toBe(true);
+    // 40 characters, 80 bytes.
+    const tooLong = await registerUser(temp.db, { email: "bytes.no@correo.com", password: "ñ".repeat(40) }, 4);
+    expect(tooLong).toMatchObject({ ok: false, fieldErrors: { password: expect.stringContaining("72 bytes") } });
+  });
+
   it("reports a duplicate email in Spanish", async () => {
     const result = await registerUser(temp.db, { ...valid, email: "atleta@demo.local" }, 4);
     expect(result).toEqual({

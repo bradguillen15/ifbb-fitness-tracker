@@ -54,6 +54,13 @@ describe("authenticateCredentials", () => {
     spy.mockRestore();
   });
 
+  it("rejects a password over 72 bytes before any lookup or compare", async () => {
+    const spy = vi.spyOn(password, "verifyPassword");
+    expect(await attempt("admin@demo.local", "ñ".repeat(40), "10.5.0.1")).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("clears the email counter on success", async () => {
     for (let i = 0; i < 3; i++) await attempt("admin@demo.local", "bad", "10.3.0.1");
     expect(await attempt("admin@demo.local", "password", "10.3.0.1")).not.toBeNull();
