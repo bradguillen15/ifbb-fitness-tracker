@@ -41,7 +41,7 @@ Forecast ~600-800 authored lines; strategy single-pr (user asked for one PR). RD
   - S4: byte limit shared as `passwordSchema` in `password.ts`; dummy hash memoized with `resolveBcryptRounds(process.env)`.
   - S5: caps live in `dbRepository.ts` (a "use server" file may only export async functions); weights deduped by date, sessions by id, last wins.
   - S6: Vercel secrets moved to the pull/build/deploy steps; Turso secrets were already step-scoped.
-- T2 done (route: delegated writer). Commits: R1 1ef8d92, R4 26598ba, R2 2b11891, R3 2aab20d, R5 (see `git log`, `share normalizeSession`). Checks: `pnpm lint` clean, `pnpm typecheck` clean, `pnpm test` 18 files / 108 tests passed, `pnpm build` succeeded.
+- T2 done (route: delegated writer). Commits: R1 1ef8d92, R4 26598ba, R2 2b11891, R3 2aab20d, R5 bd399f9. Checks: `pnpm lint` clean, `pnpm typecheck` clean, `pnpm test` 18 files / 108 tests passed, `pnpm build` succeeded.
   - R1: server body-weight range left at positive..500 (UI 20..400 now from `MIN/MAX_BODY_WEIGHT_KG`); tightening the server could make existing localStorage data fail parsing. `db/schema.ts` enums untouched (drizzle needs a mutable tuple).
   - R3: `findExercise` kept (used by R4); removed `CATEGORY_TEXT_COLORS`; un-exported `CatalogStore`/`CatalogSnapshot`.
   - R5 behavior change: `LocalStorageRepository.upsertSession` now recomputes totals and backfills body weight for new sessions, like the DB.
