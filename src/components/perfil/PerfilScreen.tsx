@@ -7,6 +7,7 @@ import { CategoryPills } from "@/components/ui/CategoryPills";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { formatDateEs, todayISO } from "@/domain/dates";
+import { MAX_BODY_WEIGHT_KG, MIN_BODY_WEIGHT_KG } from "@/domain/limits";
 import type { BodyWeightEntry, CategoryId, Profile, Sex } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
 
@@ -15,7 +16,7 @@ const fieldClass =
 
 function parseKg(raw: string): number | null {
   const n = Number(raw.replace(",", "."));
-  return Number.isFinite(n) && n >= 20 && n <= 400 ? Math.round(n * 10) / 10 : null;
+  return Number.isFinite(n) && n >= MIN_BODY_WEIGHT_KG && n <= MAX_BODY_WEIGHT_KG ? Math.round(n * 10) / 10 : null;
 }
 
 export function PerfilScreen() {
@@ -59,7 +60,7 @@ function ProfileForm({
   const addWeight = () => {
     const kg = parseKg(weightInput);
     if (kg === null) {
-      setError("Escribe un peso válido en kg (entre 20 y 400).");
+      setError(`Escribe un peso válido en kg (entre ${MIN_BODY_WEIGHT_KG} y ${MAX_BODY_WEIGHT_KG}).`);
       return;
     }
     if (!weightDate) {

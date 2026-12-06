@@ -7,7 +7,7 @@ import type {
   SessionResult,
 } from "./types";
 
-export const CATEGORY_IDS: readonly CategoryId[] = ["bronce", "plata", "oro"];
+export const CATEGORY_IDS = ["bronce", "plata", "oro"] as const satisfies readonly CategoryId[];
 
 export const CATEGORY_LABELS: Record<CategoryId, string> = {
   bronce: "Bronce",

@@ -1,9 +1,13 @@
 import { asc, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { categories, exercises } from "@/db/schema";
+import { CATEGORY_IDS } from "@/domain/catalog";
 import type { Catalog, CategoryId } from "@/domain/types";
 
-const CATEGORY_ORDER: Record<string, number> = { bronce: 0, plata: 1, oro: 2 };
+const categoryRank = (id: string) => {
+  const rank = (CATEGORY_IDS as readonly string[]).indexOf(id);
+  return rank === -1 ? CATEGORY_IDS.length : rank;
+};
 
 /** Active exercises per category, in station order, in the shape the client already consumes. */
 export async function loadCatalog(db: Db): Promise<Catalog> {
@@ -16,7 +20,7 @@ export async function loadCatalog(db: Db): Promise<Catalog> {
 
   return {
     categories: categoryRows
-      .sort((a, b) => (CATEGORY_ORDER[a.id] ?? 99) - (CATEGORY_ORDER[b.id] ?? 99))
+      .sort((a, b) => categoryRank(a.id) - categoryRank(b.id))
       .map((category) => ({
         id: category.id as CategoryId,
         name: category.name,
