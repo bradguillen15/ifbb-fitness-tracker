@@ -60,11 +60,24 @@ describe("upsertGoogleUser", () => {
       email_verified: true,
       name: "Other Name",
     });
-    expect(result).toEqual({ id: "demo-admin", role: "admin" });
+    expect(result).toEqual({ id: "demo-admin", role: "admin", authVersion: 1 });
     const [row] = await temp.db.select().from(users).where(eq(users.id, "demo-admin"));
     expect(row.name).not.toBe("Other Name");
     // Pre-hijacking defense: the password set at (unverified) sign-up is removed.
     expect(row.passwordHash).toBeNull();
+    // Sessions issued before the link are revoked by the version bump.
+    expect(row.authVersion).toBe(1);
+    expect(result?.authVersion).toBe(1);
+  });
+
+  it("does not bump the version when there is no password to remove", async () => {
+    const profile = { email: "admin@demo.local", email_verified: true };
+    const again = await upsertGoogleUser(temp.db, profile);
+    expect(again?.authVersion).toBe(1);
+    const [row] = await temp.db.select().from(users).where(eq(users.id, "demo-admin"));
+    expect(row.authVersion).toBe(1);
+    const created = await upsertGoogleUser(temp.db, { email: "fresh.version@gmail.com", email_verified: true });
+    expect(created?.authVersion).toBe(0);
   });
 
   it("returns the same user for repeated and concurrent sign-ins", async () => {

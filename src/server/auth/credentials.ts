@@ -18,6 +18,7 @@ export interface AuthenticatedUser {
   name: string;
   email: string;
   role: "competitor" | "admin";
+  authVersion: number;
 }
 
 /**
@@ -53,5 +54,5 @@ export async function authenticateCredentials(
   }
 
   await limiter.reset(emailKey);
-  return { id: user.id, name: user.name, email: user.email, role: user.role };
+  return { id: user.id, name: user.name, email: user.email, role: user.role, authVersion: user.authVersion };
 }
