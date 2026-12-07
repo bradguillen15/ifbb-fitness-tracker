@@ -28,7 +28,7 @@ export default defineConfig({
     },
     {
       name: "desktop",
-      testMatch: ["desktop.spec.ts", "pwa.spec.ts"],
+      testMatch: ["desktop.spec.ts", "pwa.spec.ts", "theme.spec.ts"],
       use: { viewport: { width: 1440, height: 900 } },
     },
   ],
