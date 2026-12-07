@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { formatWeight } from "@/domain/catalog";
 import type { CatalogCategory, CatalogExercise } from "@/domain/types";
+import { useI18n } from "@/hooks/useLocale";
 import { ExerciseForm, type ExerciseValues } from "./ExerciseForm";
 
 interface CategoryCardProps {
@@ -19,20 +20,21 @@ const smallButton = "pressable hover-border h-11 rounded-[10px] px-3 text-[13px]
 
 /** One category: its stations in order, with edit, replace, reorder and the tie-break choice. */
 export function CategoryCard({ category, busy, onEdit, onReplace, onMove, onTiebreak }: CategoryCardProps) {
+  const { t, locale } = useI18n();
   const [open, setOpen] = useState<{ id: string; mode: "edit" | "replace" } | null>(null);
   const rowStyle = { borderBottomColor: "var(--divider-soft)" };
   const tiebreakId = `tiebreak-${category.id}`;
 
   return (
     <section
-      aria-label={`Categoría ${category.name}`}
+      aria-label={t.admin.categoryLabel(category.name)}
       className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4"
     >
       <h2 className="font-display m-0 text-[18px] font-bold">{category.name}</h2>
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={tiebreakId} className="text-[12px] text-muted">
-          Ejercicio de desempate
+          {t.admin.tiebreak}
         </label>
         <select
           id={tiebreakId}
@@ -49,7 +51,7 @@ export function CategoryCard({ category, busy, onEdit, onReplace, onMove, onTieb
         </select>
       </div>
 
-      <ol aria-label={`Ejercicios de ${category.name}`} className="m-0 flex list-none flex-col p-0">
+      <ol aria-label={t.admin.exercisesOf(category.name)} className="m-0 flex list-none flex-col p-0">
         {category.exercises.map((exercise, index) => {
           const mode = open?.id === exercise.id ? open.mode : null;
           return (
@@ -60,53 +62,56 @@ export function CategoryCard({ category, busy, onEdit, onReplace, onMove, onTieb
                     {exercise.order}. {exercise.name}
                   </p>
                   <p className="tnum m-0 text-[12px] text-muted">
-                    Hombres: {formatWeight(exercise.weightMaleKg)} · Mujeres: {formatWeight(exercise.weightFemaleKg)}
+                    {t.admin.weights(
+                      formatWeight(exercise.weightMaleKg, locale, t.common.bodyWeight),
+                      formatWeight(exercise.weightFemaleKg, locale, t.common.bodyWeight),
+                    )}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center">
                   <button
                     type="button"
-                    aria-label={`Subir ${exercise.name}`}
+                    aria-label={t.admin.moveUpOf(exercise.name)}
                     disabled={busy || index === 0}
                     onClick={() => void onMove(exercise, -1)}
                     className={smallButton}
                   >
-                    Subir
+                    {t.admin.moveUp}
                   </button>
                   <button
                     type="button"
-                    aria-label={`Bajar ${exercise.name}`}
+                    aria-label={t.admin.moveDownOf(exercise.name)}
                     disabled={busy || index === category.exercises.length - 1}
                     onClick={() => void onMove(exercise, 1)}
                     className={smallButton}
                   >
-                    Bajar
+                    {t.admin.moveDown}
                   </button>
                   <button
                     type="button"
-                    aria-label={`Editar ${exercise.name}`}
+                    aria-label={t.admin.editOf(exercise.name)}
                     disabled={busy}
                     onClick={() => setOpen({ id: exercise.id, mode: "edit" })}
                     className={smallButton}
                   >
-                    Editar
+                    {t.admin.edit}
                   </button>
                   <button
                     type="button"
-                    aria-label={`Reemplazar ${exercise.name}`}
+                    aria-label={t.admin.replaceOf(exercise.name)}
                     disabled={busy}
                     onClick={() => setOpen({ id: exercise.id, mode: "replace" })}
                     className={`${smallButton} text-negative`}
                   >
-                    Reemplazar
+                    {t.admin.replace}
                   </button>
                 </div>
               </div>
               {mode === "edit" && (
                 <ExerciseForm
                   initial={exercise}
-                  submitLabel="Guardar cambios"
-                  note="Las sesiones ya registradas conservan el nombre y el peso con los que se guardaron."
+                  submitLabel={t.admin.saveChanges}
+                  note={t.admin.editNote}
                   onSubmit={async (values) => {
                     const saved = await onEdit(exercise, values);
                     if (saved) setOpen(null);
@@ -118,8 +123,8 @@ export function CategoryCard({ category, busy, onEdit, onReplace, onMove, onTieb
               {mode === "replace" && (
                 <ExerciseForm
                   initial={{ name: "", weightMaleKg: exercise.weightMaleKg, weightFemaleKg: exercise.weightFemaleKg }}
-                  submitLabel="Desactivar y crear"
-                  note="El ejercicio actual se desactiva y el nuevo ocupa su estación. Las sesiones ya registradas conservan el ejercicio anterior."
+                  submitLabel={t.admin.replaceSubmit}
+                  note={t.admin.replaceNote}
                   onSubmit={async (values) => {
                     const saved = await onReplace(exercise, values);
                     if (saved) setOpen(null);

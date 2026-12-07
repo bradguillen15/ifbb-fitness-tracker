@@ -16,9 +16,9 @@ import {
   updateExerciseAction,
 } from "@/server/actions/admin";
 import type { AdminCatalog, AdminUser } from "@/server/data/adminRepository";
+import { useI18n } from "@/hooks/useLocale";
 import { CategoryCard } from "./CategoryCard";
 import type { ExerciseValues } from "./ExerciseForm";
-import { ADMIN_ERROR_MESSAGES } from "./messages";
 import { UsersCard } from "./UsersCard";
 
 interface AdminScreenProps {
@@ -33,6 +33,7 @@ interface AdminScreenProps {
  */
 export function AdminScreen({ data, users, currentUserId }: AdminScreenProps) {
   const router = useRouter();
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [revoking, setRevoking] = useState<AdminUser | null>(null);
 
@@ -42,7 +43,7 @@ export function AdminScreen({ data, users, currentUserId }: AdminScreenProps) {
     try {
       const result = await task();
       if (!result.ok) {
-        toast.error(ADMIN_ERROR_MESSAGES[result.error]);
+        toast.error(t.admin.errors[result.error]);
         if (result.error !== "invalid") router.refresh();
         return false;
       }
@@ -50,7 +51,7 @@ export function AdminScreen({ data, users, currentUserId }: AdminScreenProps) {
       router.refresh();
       return true;
     } catch {
-      toast.error("No se pudo guardar el cambio. Intenta de nuevo.");
+      toast.error(t.admin.saveFailed);
       return false;
     } finally {
       setBusy(false);
@@ -58,30 +59,30 @@ export function AdminScreen({ data, users, currentUserId }: AdminScreenProps) {
   };
 
   const edit = (exercise: CatalogExercise, values: ExerciseValues) =>
-    perform(() => updateExerciseAction({ id: exercise.id, ...values }), "Ejercicio actualizado");
+    perform(() => updateExerciseAction({ id: exercise.id, ...values }), t.admin.exerciseUpdated);
 
   const replace = (exercise: CatalogExercise, values: ExerciseValues) =>
-    perform(() => replaceExerciseAction({ id: exercise.id, ...values }), "Ejercicio reemplazado");
+    perform(() => replaceExerciseAction({ id: exercise.id, ...values }), t.admin.exerciseReplaced);
 
   const move = async (category: CatalogCategory, exercise: CatalogExercise, direction: -1 | 1) => {
     const ids = category.exercises.map((e) => e.id);
     const exerciseIds = moveItem(ids, ids.indexOf(exercise.id), direction);
-    await perform(() => reorderExercisesAction({ categoryId: category.id, exerciseIds }), "Orden actualizado");
+    await perform(() => reorderExercisesAction({ categoryId: category.id, exerciseIds }), t.admin.orderUpdated);
   };
 
   const setTiebreak = async (category: CatalogCategory, exerciseId: string) => {
-    await perform(() => setTiebreakAction({ categoryId: category.id, exerciseId }), "Desempate actualizado");
+    await perform(() => setTiebreakAction({ categoryId: category.id, exerciseId }), t.admin.tiebreakUpdated);
   };
 
   const grant = async (user: AdminUser) => {
-    await perform(() => setUserRoleAction({ userId: user.id, role: "admin" }), `${user.name} ahora es administrador`);
+    await perform(() => setUserRoleAction({ userId: user.id, role: "admin" }), t.admin.nowAdmin(user.name));
   };
 
   const revoke = async (user: AdminUser) => {
     setRevoking(null);
     const done = await perform(
       () => setUserRoleAction({ userId: user.id, role: "competitor" }),
-      `${user.name} ya no es administrador`,
+      t.admin.noLongerAdmin(user.name),
     );
     // Giving up your own role ends your access to this page.
     if (done && user.id === currentUserId) router.push("/");
@@ -89,10 +90,9 @@ export function AdminScreen({ data, users, currentUserId }: AdminScreenProps) {
 
   return (
     <>
-      <PageHeader title="Administración" />
+      <PageHeader title={t.admin.title} />
       <p className="m-0 text-[13px] text-muted">
-        Los cambios del catálogo se aplican a las sesiones nuevas. Las sesiones ya registradas conservan su ejercicio y su
-        peso.
+        {t.admin.intro}
       </p>
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
         {data.catalog.categories.map((category) => (
@@ -108,8 +108,8 @@ export function AdminScreen({ data, users, currentUserId }: AdminScreenProps) {
         ))}
       </div>
       {data.retired.length > 0 && (
-        <section aria-label="Ejercicios desactivados" className="flex flex-col gap-1.5 rounded-2xl border border-border p-4">
-          <h2 className="font-display m-0 text-[16px] font-bold">Ejercicios desactivados</h2>
+        <section aria-label={t.admin.retiredTitle} className="flex flex-col gap-1.5 rounded-2xl border border-border p-4">
+          <h2 className="font-display m-0 text-[16px] font-bold">{t.admin.retiredTitle}</h2>
           <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13px] text-muted">
             {data.retired.map((e) => (
               <li key={e.id}>{e.name}</li>
@@ -126,13 +126,11 @@ export function AdminScreen({ data, users, currentUserId }: AdminScreenProps) {
       />
       <ConfirmDialog
         open={revoking !== null}
-        title="¿Quitar administrador?"
+        title={t.admin.revokeTitle}
         message={
-          revoking?.id === currentUserId
-            ? "Perderás el acceso a este panel."
-            : `${revoking?.name ?? "Este usuario"} dejará de ser administrador.`
+          revoking?.id === currentUserId ? t.admin.revokeSelf : t.admin.revokeOther(revoking?.name ?? null)
         }
-        confirmLabel="Sí, quitar"
+        confirmLabel={t.admin.revokeConfirm}
         onConfirm={() => revoking && void revoke(revoking)}
         onCancel={() => setRevoking(null)}
       />

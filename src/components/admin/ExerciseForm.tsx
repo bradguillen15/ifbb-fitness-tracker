@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { parseExerciseWeight } from "@/domain/exercises";
 import { MAX_EXERCISE_NAME_LENGTH, MAX_WEIGHT_KG } from "@/domain/limits";
+import { useI18n } from "@/hooks/useLocale";
 
 export interface ExerciseValues {
   name: string;
@@ -22,10 +23,10 @@ interface ExerciseFormProps {
 
 const fieldClass =
   "h-11 w-full min-w-0 rounded-[10px] border border-border bg-bg px-3 text-[14px] text-text font-[inherit]";
-const invalidWeight = `Escribe un peso entre 0 y ${MAX_WEIGHT_KG} kg, o déjalo vacío para peso corporal.`;
 
 /** Name and men/women weights of one exercise. Presentational: saving is up to the parent. */
 export function ExerciseForm({ initial, submitLabel, note, onSubmit, onCancel }: ExerciseFormProps) {
+  const { t } = useI18n();
   const uid = useId();
   const [name, setName] = useState(initial.name);
   const [male, setMale] = useState(initial.weightMaleKg === null ? "" : String(initial.weightMaleKg));
@@ -37,10 +38,10 @@ export function ExerciseForm({ initial, submitLabel, note, onSubmit, onCancel }:
     event.preventDefault();
     if (pending) return;
     const trimmed = name.trim();
-    if (!trimmed) return setError("Escribe el nombre del ejercicio.");
+    if (!trimmed) return setError(t.admin.errorName);
     const weightMaleKg = parseExerciseWeight(male);
     const weightFemaleKg = parseExerciseWeight(female);
-    if (weightMaleKg === undefined || weightFemaleKg === undefined) return setError(invalidWeight);
+    if (weightMaleKg === undefined || weightFemaleKg === undefined) return setError(t.admin.errorWeight(MAX_WEIGHT_KG));
     setError(null);
     setPending(true);
     const saved = await onSubmit({ name: trimmed, weightMaleKg, weightFemaleKg });
@@ -52,7 +53,7 @@ export function ExerciseForm({ initial, submitLabel, note, onSubmit, onCancel }:
     <form onSubmit={submit} noValidate className="flex flex-col gap-2.5 py-2">
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${uid}-name`} className="text-[12px] text-muted">
-          Nombre del ejercicio
+          {t.admin.exerciseName}
         </label>
         <input
           id={`${uid}-name`}
@@ -65,26 +66,26 @@ export function ExerciseForm({ initial, submitLabel, note, onSubmit, onCancel }:
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${uid}-male`} className="text-[12px] text-muted">
-            Peso hombres (kg)
+            {t.admin.weightMale}
           </label>
           <input
             id={`${uid}-male`}
             inputMode="decimal"
             value={male}
-            placeholder="Peso corporal"
+            placeholder={t.common.bodyWeight}
             onChange={(e) => setMale(e.target.value)}
             className={`${fieldClass} tnum`}
           />
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${uid}-female`} className="text-[12px] text-muted">
-            Peso mujeres (kg)
+            {t.admin.weightFemale}
           </label>
           <input
             id={`${uid}-female`}
             inputMode="decimal"
             value={female}
-            placeholder="Peso corporal"
+            placeholder={t.common.bodyWeight}
             onChange={(e) => setFemale(e.target.value)}
             className={`${fieldClass} tnum`}
           />
@@ -109,7 +110,7 @@ export function ExerciseForm({ initial, submitLabel, note, onSubmit, onCancel }:
           onClick={onCancel}
           className="pressable hover-border h-11 flex-1 rounded-[10px] border border-border font-semibold text-text"
         >
-          Cancelar
+          {t.admin.cancel}
         </button>
       </div>
     </form>
