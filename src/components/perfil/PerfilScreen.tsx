@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DeleteAccountSection } from "@/components/perfil/DeleteAccountSection";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
@@ -41,6 +42,7 @@ export function PerfilScreen() {
         profile={data.profile}
         onSave={(p) => store.saveProfile(p)}
       />
+      <DeleteAccountSection />
     </NarrowPage>
   );
 }
