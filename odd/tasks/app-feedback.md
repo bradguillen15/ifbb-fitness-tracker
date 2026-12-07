@@ -65,6 +65,7 @@ Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 - T3 done: c14cba9 (limits, schema, types), 19f2b1f (repository), 6dc70e7 (guest upload), 21762d1 (Perfil input), 710d620, 4f86ba2 (e2e). Height is optional in Perfil only (not in ProfileSetupForm); saveProfile treats a missing heightCm as cleared; guest upload coalesces. Bounds 100-250 cm. Unit tests and targeted e2e pass.
 - T4 done: domain helpers + tests (bodyWeight.ts, chart decimal test), PesoScreen at /peso, nav entry, Perfil now links to it, e2e. Weights still live in the profile (saveProfile); guests without a profile are sent to Perfil first. One weight per date (add on an existing date replaces). Chart ticks work for decimal kg as is (test added). Targeted e2e passes.
 - T5 done: DbRepository.deleteAccount (explicit batch: results, sessions, weights, email rate-limit key, user; user id from auth() only), deleteAccountAction, DeleteAccountSection in Perfil with ConfirmDialog (signs out and returns home as guest; local guest data untouched), unit tests (own rows only, unknown user) and e2e (register, log session, delete, cannot sign in).
+- T2-T5 verification: lint, typecheck, 125 unit tests, 24 e2e tests and the build pass. e2e now clears the register rate limit before each mobile test (the suite registers more than 5 accounts per hour per IP).
 
 ## Next step
 T6.
