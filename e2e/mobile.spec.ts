@@ -133,6 +133,36 @@ test.describe("accounts", () => {
     await expect(page.getByRole("img", { name: /Gráfica del peso corporal\. 1 registro\./ })).toBeVisible();
   });
 
+  test("deletes the account with its data and the credentials stop working", async ({ page }) => {
+    const email = `fran.${Date.now()}@e2e.test`;
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Correo").fill(email);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await logSession(page, "e2e-delete-account-session");
+
+    await gotoReady(page, "/perfil");
+    await page.getByRole("button", { name: "Eliminar cuenta" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("¿Eliminar tu cuenta?");
+    await dialog.getByRole("button", { name: "Cancelar" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole("button", { name: "Eliminar cuenta" }).click();
+    await dialog.getByRole("button", { name: "Sí, eliminar" }).click();
+    await expect(page.getByText("Cuenta eliminada")).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toBeVisible();
+
+    await gotoReady(page, "/ingresar");
+    await page.getByLabel("Correo").fill(email);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await expect(page.getByText("Correo o contraseña incorrectos.")).toBeVisible();
+    await expect(page).toHaveURL(/\/ingresar$/);
+  });
+
   test("saves the height in Perfil and it survives a reload", async ({ page }) => {
     const stamp = Date.now();
     await gotoReady(page, "/registro");
