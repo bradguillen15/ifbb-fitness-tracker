@@ -11,3 +11,17 @@ export function removeE2eDatabase() {
     fs.rmSync(`${E2E_DB_PATH}${suffix}`, { force: true });
   }
 }
+
+/**
+ * Clears the sign-up rate limit counters. The suite registers more accounts than one IP
+ * may create per window, and the limit itself is covered by unit tests.
+ */
+export async function resetRegisterRateLimit() {
+  const { createClient } = await import("@libsql/client");
+  const client = createClient({ url: E2E_DB_URL });
+  try {
+    await client.execute("DELETE FROM rate_limits WHERE key LIKE 'register:ip:%'");
+  } finally {
+    client.close();
+  }
+}

@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { resetRegisterRateLimit } from "./db";
 import { gotoReady, logSession, openMenu, signIn } from "./helpers";
 
 const LOCAL_KEY = "ifbb-fitness-tracker:v1";
+
+test.beforeEach(resetRegisterRateLimit);
 
 test.describe("guest mode", () => {
   test("logs a full session and sees it on Home and Historial", async ({ page }) => {
