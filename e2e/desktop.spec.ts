@@ -88,3 +88,53 @@ test.describe("desktop layout", () => {
     await expect(page.locator(".chart-tip[data-visible='true']")).toContainText("Competencia");
   });
 });
+
+test.describe("admin panel (RF-20 to RF-23)", () => {
+  test("a guest is sent to sign in and a competitor is refused", async ({ page }) => {
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/ingresar$/);
+
+    await signIn(page, "atleta@demo.local");
+    const sidebar = page.getByRole("navigation", { name: "Menú principal" });
+    await expect(sidebar.getByRole("link", { name: "Administración" })).toHaveCount(0);
+
+    await page.goto("/admin");
+    await expect(page.getByText("This page could not be found.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Administración" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Editar / })).toHaveCount(0);
+  });
+
+  test("an admin edits an exercise weight and sees it in the catalog", async ({ page }) => {
+    await signIn(page, "admin@demo.local");
+    const sidebar = page.getByRole("navigation", { name: "Menú principal" });
+    await sidebar.getByRole("link", { name: "Administración" }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Administración" })).toBeVisible();
+
+    const row = page.getByRole("listitem").filter({ hasText: "Kettlebell squat and pull" });
+    const edit = async (menWeight: string) => {
+      await row.getByRole("button", { name: "Editar Kettlebell squat and pull" }).click();
+      await row.getByLabel("Peso hombres (kg)").fill(menWeight);
+      await row.getByRole("button", { name: "Guardar cambios" }).click();
+      await expect(page.getByText("Ejercicio actualizado")).toBeVisible();
+      await expect(row.getByText(`Hombres: ${menWeight} kg`)).toBeVisible();
+    };
+
+    await edit("34");
+    // The admin is male, category Oro: the new weight shows up for new sessions.
+    await gotoReady(page, "/registrar");
+    await expect(page.getByText("34 kg").first()).toBeVisible();
+
+    // Put the seed back so the other tests keep their numbers.
+    await gotoReady(page, "/admin");
+    await edit("32");
+    await gotoReady(page, "/registrar");
+    await expect(page.getByText("32 kg").first()).toBeVisible();
+  });
+
+  test("the last admin cannot be revoked", async ({ page }) => {
+    await signIn(page, "admin@demo.local");
+    await gotoReady(page, "/admin");
+    await expect(page.getByRole("button", { name: "Quitar administrador a Admin Demo" })).toBeDisabled();
+  });
+});
