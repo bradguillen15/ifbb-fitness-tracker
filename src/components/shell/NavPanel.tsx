@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { toast } from "sonner";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useAuth } from "@/hooks/useAuth";
 
 const MAIN_LINKS = [
@@ -63,6 +64,7 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
         </Link>
       ))}
       <div className="flex-1" />
+      <ThemeToggle />
       {auth.status === "user" ? (
         <div className="flex flex-col gap-2">
           <div className="px-2">
