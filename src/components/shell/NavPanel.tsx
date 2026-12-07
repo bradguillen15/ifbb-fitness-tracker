@@ -4,19 +4,21 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { toast } from "sonner";
+import { LanguageToggle } from "@/components/i18n/LanguageToggle";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useAuth } from "@/hooks/useAuth";
+import { useI18n } from "@/hooks/useLocale";
 
 const MAIN_LINKS = [
-  { href: "/", label: "Inicio" },
-  { href: "/registrar", label: "Registrar sesión" },
-  { href: "/historial", label: "Historial" },
-  { href: "/peso", label: "Peso corporal" },
-  { href: "/perfil", label: "Perfil" },
+  { href: "/", label: "home" },
+  { href: "/registrar", label: "register" },
+  { href: "/historial", label: "history" },
+  { href: "/peso", label: "bodyWeight" },
+  { href: "/perfil", label: "profile" },
 ] as const;
 
 /** Shown to admins only; the page itself checks the role again on the server. */
-const ADMIN_LINK = { href: "/admin", label: "Administración" } as const;
+const ADMIN_LINK = { href: "/admin", label: "admin" } as const;
 
 interface NavPanelProps {
   /** Called after a link or account action is used (the drawer closes itself). */
@@ -30,6 +32,7 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
   const pathname = usePathname();
   const router = useRouter();
   const auth = useAuth();
+  const { t } = useI18n();
 
   const links = auth.status === "user" && auth.user.role === "admin" ? [...MAIN_LINKS, ADMIN_LINK] : MAIN_LINKS;
 
@@ -37,7 +40,7 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
     await signOut({ redirect: false });
     onNavigate?.();
     router.push("/");
-    toast("Sesión cerrada");
+    toast(t.nav.signedOut);
   };
 
   const accountButtonClass =
@@ -46,10 +49,10 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
   return (
     <nav
       ref={ref}
-      aria-label="Menú principal"
+      aria-label={t.nav.mainMenu}
       className={`box-border flex flex-col gap-1.5 border-r border-border bg-surface-menu px-4 py-6 ${className}`}
     >
-      <p className="font-display mx-2 mb-4 text-[20px] font-bold">Fitness Challenge</p>
+      <p className="font-display mx-2 mb-4 text-[20px] font-bold">{t.nav.appName}</p>
       {links.map((link) => (
         <Link
           key={link.href}
@@ -60,11 +63,12 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
           }`}
           onClick={onNavigate}
         >
-          {link.label}
+          {t.nav[link.label]}
         </Link>
       ))}
       <div className="flex-1" />
       <ThemeToggle />
+      <LanguageToggle />
       {auth.status === "user" ? (
         <div className="flex flex-col gap-2">
           <div className="px-2">
@@ -76,16 +80,16 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
             onClick={() => void logout()}
             className={`${accountButtonClass} border-border`}
           >
-            Cerrar sesión
+            {t.nav.signOut}
           </button>
         </div>
       ) : auth.status === "guest" ? (
         <div className="flex flex-col gap-2">
           <Link href="/registro" className={`${accountButtonClass} border-accent`} onClick={onNavigate}>
-            Crear cuenta
+            {t.nav.createAccount}
           </Link>
           <Link href="/ingresar" className={`${accountButtonClass} border-border`} onClick={onNavigate}>
-            Ingresar
+            {t.nav.signIn}
           </Link>
         </div>
       ) : null}

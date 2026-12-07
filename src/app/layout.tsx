@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { NO_FLASH_SCRIPT } from "@/components/theme/noFlashScript";
+import { NO_FLASH_LANG_SCRIPT } from "@/i18n/noFlashLangScript";
 import { AppShell } from "@/components/shell/AppShell";
 
 const inter = Inter({
@@ -45,10 +46,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    // data-theme is set by the inline script before hydration, hence suppressHydrationWarning.
+    // data-theme and lang are set by inline scripts before hydration, hence suppressHydrationWarning.
+    // The server HTML is static and Spanish; the script corrects `lang` before first paint.
     <html lang="es" className={`${inter.variable} ${spaceGrotesk.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: NO_FLASH_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: NO_FLASH_LANG_SCRIPT }} />
       </head>
       <body>
         <AppShell>{children}</AppShell>
