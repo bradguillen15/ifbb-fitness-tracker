@@ -1,33 +1,67 @@
-# Guest profile upload on sign-up
+# App feedback (2026-12-06)
+
+Supersedes the earlier "Guest profile upload" plan. That fix is T1 here.
 
 ## Objective
-When a guest signs up (Google or email) and uploads their browser data, the account ends up with the guest's full data, including the profile.
+Address all of the user's 2026-12-06 feedback in one PR on `feat/app-feedback`, with one micro-commit per change.
 
-## Problem
-The guest upload (`GuestDataPrompt` -> `uploadGuestDataAction` -> `DbRepository.uploadGuestData`) sends only sessions and body weights. The guest profile (sex, main category) is never sent. A new account (Google or email) has `profile: null`, so after the upload the app asks for the profile again and the data looks unmigrated.
+## Feedback (user's words, summarized)
+1. Home more informative, with links to the IFBB pages and their schedules.
+2. PWA with a custom icon (chosen: option F, a gold kettlebell on the dark tile).
+3. Add height.
+4. Body weight as its own section with its own chart, with dated entries.
+5. Light and dark mode.
+6. English and Spanish.
+7. Slight flicker on the "Continuar con Google" button.
+8. Guest data not migrated on Google sign-up, plus delete account, with unit and e2e tests.
+9. Are we well covered by unit and e2e tests?
+10. What about the admin account? Is it tested? Decision 2026-12-06: build the admin panel in this PR.
 
-## Scope
-- Include the guest profile (sex, mainCategory) in the upload payload.
-- Server applies it only to fields the account does not have yet (never overwrites an existing account profile; never changes the account name).
-- Unit tests for the repository behavior; e2e: guest logs a session, signs up, uploads, and lands with profile and session intact (no profile setup form). Google itself is not e2e-testable (real OAuth); the shared code path is.
+## Findings that drive the tasks
+- Guest upload never sent the profile, so new accounts stayed with `profile: null`.
+- Google flicker: `/ingresar` and `/registro` prerender a Suspense fallback with `googleEnabled=false`. The button and divider appear when the dynamic part streams in, which causes a layout shift. Signed-in users also see the form briefly before the redirect effect runs.
+- `users.height_cm` already exists and nothing reads it. `birth_date` is also unused.
+- Body weight is entered with a date inside Perfil. There is no chart.
+- Theme tokens live in `globals.css`. The app is dark only, with a few hardcoded hex values.
+- Strings are inline Spanish literals across about 28 files. Dates use a custom Spanish formatter.
+- The `admin` role exists, but there is no panel and no role checks. BRD RF-20 to RF-23 are still pending.
+- IFBB has no event feed. Link to https://ifbbfitnesschallenge.com/events and the 2026 tentative calendar PDF.
+- No PWA manifest or icons. `public/` is empty.
 
 ## Constraints
-- Keep the existing dedupe semantics. No schema migration expected.
+- Single PR (user decision). One Conventional Commit per change; tests and docs go with their behavior.
+- The catalog change rule (BRD): catalog edits apply to new sessions, and recorded sessions keep their exercise and weight.
+- Generated artifacts are in English. UI copy is Spanish until T9, then es and en.
 
 ## TDD
 Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
 
+## Delivery
+- Strategy: single-pr (explicit user choice), with micro-commits.
+- Forecast: about 2500–3500 authored lines.
+- RDD: off (global).
+
 ## Tasks
-- [x] T1 Upload guest profile, apply only missing fields, unit + e2e tests. Route: delegated writer (action, repository, prompt, tests, e2e).
+- [x] T1 Guest upload carries sex and category, filling only empty account fields. Unit and e2e tests. Route: delegated writer. Commit 4ce1a85.
+- [x] T2 Fix the Google button flicker and the signed-in form flash on `/ingresar` and `/registro`. Route: delegated writer.
+- [ ] T3 Height in the profile (Perfil and profile setup), in both repositories and in the guest upload. Route: delegated writer.
+- [ ] T4 Body weight as its own section: dated entries (add, edit, delete) and a body-weight chart. Route: delegated writer.
+- [ ] T5 Delete account (Perfil, with confirmation). Removes the user and their data; the guest can keep local data. Unit and e2e tests. Route: delegated writer.
+- [ ] T6 Admin panel (RF-20 to RF-23): admin-only route and nav entry, server-side role checks on every admin action. Edit, reorder, deactivate and create exercises with their men and women weights. Change the tie-break exercise. Grant and revoke admin. Unit and e2e tests, including that a non-admin is refused. Route: delegated writer.
+- [ ] T7 Informative home: what the Fitness Challenge is, the levels, and the official links (rules, levels, competition system, events calendar, 2026 calendar PDF). Route: delegated writer.
+- [ ] T8 PWA: manifest, kettlebell icon (F) at all sizes plus the apple touch icon, layout metadata. Route: delegated writer.
+- [ ] T9 Light and dark mode with a toggle, a no-flash script and the system default. Fix the hardcoded colors. Route: delegated writer.
+- [ ] T10 English and Spanish: a dictionary, a language switch, a persisted preference, and date formatting through Intl. Route: delegated writer.
+- [ ] T11 Fill the test gaps: `auth.ts` callbacks, `/api/catalog`, and e2e for editing and deleting a session. Route: delegated writer.
 
 ## Acceptance criteria
-- A new account with no profile receives the guest's sex and category on upload.
-- An account with a profile keeps it unchanged.
+- Every item above is implemented and tested.
 - All checks pass.
+- One PR.
 
 ## Progress
-- T1 done in 4ce1a85 (route: delegated writer). Checks: lint, typecheck, test (111 passed), test:e2e (19 passed), build: all pass.
-- Decisions: profile is optional/nullable in the payload; server applies `coalesce(users.col, guest value)` per column in the same batch (never overwrites, name untouched); prompt still appears only when sessions are pending (profile and weights ride along).
+- T1 done: 4ce1a85 (lint, typecheck, 111 unit tests, 19 e2e tests and the build pass).
+- T2 done: 087654b. Form keeps its space but is invisible until googleEnabled is known and auth resolved (no layout shift; signed-in users never see it). Build-time detection rejected: the flag is intentionally per-request. e2e: layout stability + signed-in redirect. Lint, typecheck and targeted e2e pass
 
 ## Next step
-Review and delivery (push/PR) by the user.
+T3.
