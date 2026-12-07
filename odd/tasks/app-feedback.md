@@ -44,7 +44,7 @@ Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 ## Tasks
 - [x] T1 Guest upload carries sex and category, filling only empty account fields. Unit and e2e tests. Route: delegated writer. Commit 4ce1a85.
 - [x] T2 Fix the Google button flicker and the signed-in form flash on `/ingresar` and `/registro`. Route: delegated writer.
-- [ ] T3 Height in the profile (Perfil and profile setup), in both repositories and in the guest upload. Route: delegated writer.
+- [x] T3 Height in the profile (Perfil and profile setup), in both repositories and in the guest upload. Route: delegated writer.
 - [ ] T4 Body weight as its own section: dated entries (add, edit, delete) and a body-weight chart. Route: delegated writer.
 - [ ] T5 Delete account (Perfil, with confirmation). Removes the user and their data; the guest can keep local data. Unit and e2e tests. Route: delegated writer.
 - [ ] T6 Admin panel (RF-20 to RF-23): admin-only route and nav entry, server-side role checks on every admin action. Edit, reorder, deactivate and create exercises with their men and women weights. Change the tie-break exercise. Grant and revoke admin. Unit and e2e tests, including that a non-admin is refused. Route: delegated writer.
@@ -62,6 +62,7 @@ Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 ## Progress
 - T1 done: 4ce1a85 (lint, typecheck, 111 unit tests, 19 e2e tests and the build pass).
 - T2 done: 087654b. Form keeps its space but is invisible until googleEnabled is known and auth resolved (no layout shift; signed-in users never see it). Build-time detection rejected: the flag is intentionally per-request. e2e: layout stability + signed-in redirect. Lint, typecheck and targeted e2e pass
+- T3 done: c14cba9 (limits, schema, types), 19f2b1f (repository), 6dc70e7 (guest upload), 21762d1 (Perfil input), 710d620, 4f86ba2 (e2e). Height is optional in Perfil only (not in ProfileSetupForm); saveProfile treats a missing heightCm as cleared; guest upload coalesces. Bounds 100-250 cm. Unit tests and targeted e2e pass.
 
 ## Next step
-T3.
+T4.
