@@ -19,7 +19,7 @@ interface Offer {
   userId: string;
   sessions: Session[];
   bodyWeights: BodyWeightEntry[];
-  profile: { sex: Sex; mainCategory: CategoryId } | null;
+  profile: { sex: Sex; mainCategory: CategoryId; heightCm?: number } | null;
   phase: Phase;
 }
 
@@ -58,7 +58,11 @@ export function GuestDataPrompt() {
         sessions: pending,
         bodyWeights: data.profile?.bodyWeights ?? [],
         profile: data.profile
-          ? { sex: data.profile.sex, mainCategory: data.profile.mainCategory }
+          ? {
+              sex: data.profile.sex,
+              mainCategory: data.profile.mainCategory,
+              heightCm: data.profile.heightCm,
+            }
           : null,
         phase: { name: "ask" },
       });
