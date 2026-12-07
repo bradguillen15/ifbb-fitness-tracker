@@ -14,6 +14,9 @@ const MAIN_LINKS = [
   { href: "/perfil", label: "Perfil" },
 ] as const;
 
+/** Shown to admins only; the page itself checks the role again on the server. */
+const ADMIN_LINK = { href: "/admin", label: "Administración" } as const;
+
 interface NavPanelProps {
   /** Called after a link or account action is used (the drawer closes itself). */
   onNavigate?: () => void;
@@ -26,6 +29,8 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
   const pathname = usePathname();
   const router = useRouter();
   const auth = useAuth();
+
+  const links = auth.status === "user" && auth.user.role === "admin" ? [...MAIN_LINKS, ADMIN_LINK] : MAIN_LINKS;
 
   const logout = async () => {
     await signOut({ redirect: false });
@@ -44,7 +49,7 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
       className={`box-border flex flex-col gap-1.5 border-r border-border bg-surface-menu px-4 py-6 ${className}`}
     >
       <p className="font-display mx-2 mb-4 text-[20px] font-bold">Fitness Challenge</p>
-      {MAIN_LINKS.map((link) => (
+      {links.map((link) => (
         <Link
           key={link.href}
           href={link.href}
