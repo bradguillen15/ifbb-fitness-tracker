@@ -32,6 +32,27 @@ test.describe("desktop layout", () => {
     await expect(cta).toHaveAttribute("href", "/registrar");
   });
 
+  test("home shows credited Unsplash photos that load through next/image", async ({ page }) => {
+    await gotoReady(page, "/");
+    const hero = page.getByRole("img", { name: /kettlebell/ });
+    await expect(hero).toBeVisible();
+    await expect(hero).toHaveAttribute("src", /^\/_next\/image\?url=https%3A%2F%2Fimages\.unsplash\.com%2F/);
+    await expect
+      .poll(() => hero.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 20_000 })
+      .toBe(true);
+
+    const gallery = page.getByRole("region", { name: "El entrenamiento en imágenes" });
+    await gallery.scrollIntoViewIfNeeded();
+    for (const img of await gallery.getByRole("img").all()) {
+      await expect(img).toHaveAttribute("loading", "lazy");
+      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 20_000 }).toBe(true);
+    }
+
+    const credits = page.getByRole("link", { name: "Unsplash", exact: true });
+    await expect(credits).toHaveCount(4);
+    await expect(page.getByRole("link", { name: "Alonso Reyes" })).toHaveAttribute("href", "https://unsplash.com/@alonsoreyes");
+  });
+
   test("home shows no personal stats for a signed-in user", async ({ page }) => {
     await signIn(page, "atleta@demo.local");
     await logSession(page, "e2e-home-no-stats");
