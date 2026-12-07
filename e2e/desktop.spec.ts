@@ -10,6 +10,20 @@ test.describe("desktop layout", () => {
     expect(res.headers()["x-powered-by"]).toBeUndefined();
   });
 
+  test("home explains the challenge and links to the official events calendar", async ({ page }) => {
+    await gotoReady(page, "/");
+    await expect(
+      page.getByRole("heading", { name: "¿Qué es el IFBB Fitness Challenge?" }),
+    ).toBeVisible();
+    for (const level of ["Oro", "Plata", "Bronce"]) {
+      await expect(page.getByRole("listitem").filter({ hasText: level }).first()).toBeVisible();
+    }
+    const events = page.getByRole("link", { name: /Calendario de eventos/ });
+    await expect(events).toHaveAttribute("href", "https://ifbbfitnesschallenge.com/events/list/");
+    await expect(events).toHaveAttribute("target", "_blank");
+    await expect(events).toHaveAttribute("rel", /noopener/);
+  });
+
   test("shows a persistent sidebar and no hamburger button", async ({ page }) => {
     await gotoReady(page, "/");
     const sidebar = page.getByRole("navigation", { name: "Menú principal" });
