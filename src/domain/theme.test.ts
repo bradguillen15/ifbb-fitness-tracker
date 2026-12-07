@@ -1,28 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { parseThemePreference, resolveTheme } from "./theme";
+import { DEFAULT_THEME_PREFERENCE, parseThemePreference } from "./theme";
 
 describe("parseThemePreference", () => {
-  it("accepts the three valid values", () => {
-    expect(parseThemePreference("system")).toBe("system");
+  it("accepts the two valid values", () => {
     expect(parseThemePreference("light")).toBe("light");
     expect(parseThemePreference("dark")).toBe("dark");
   });
 
-  it("falls back to system for missing or unknown values", () => {
+  it("defaults to dark", () => {
+    expect(DEFAULT_THEME_PREFERENCE).toBe("dark");
+  });
+
+  it("migrates the retired system value to dark", () => {
+    expect(parseThemePreference("system")).toBe("dark");
+  });
+
+  it("falls back to dark for missing or unknown values", () => {
     for (const bad of [null, undefined, "", "Light", "blue", 1, {}]) {
-      expect(parseThemePreference(bad)).toBe("system");
+      expect(parseThemePreference(bad)).toBe("dark");
     }
-  });
-});
-
-describe("resolveTheme", () => {
-  it("follows the OS for system", () => {
-    expect(resolveTheme("system", true)).toBe("dark");
-    expect(resolveTheme("system", false)).toBe("light");
-  });
-
-  it("ignores the OS for an explicit choice", () => {
-    expect(resolveTheme("light", true)).toBe("light");
-    expect(resolveTheme("dark", false)).toBe("dark");
   });
 });
