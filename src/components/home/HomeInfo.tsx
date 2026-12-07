@@ -1,5 +1,6 @@
 import { ChallengeIntro } from "./ChallengeIntro";
 import { HomeCta } from "./HomeCta";
+import { HomeGallery } from "./HomeGallery";
 import { HowItWorks } from "./HowItWorks";
 import { OfficialLinks } from "./OfficialLinks";
 
@@ -9,6 +10,7 @@ export function HomeInfo() {
     <div className="flex flex-col gap-4 lg:gap-6">
       <ChallengeIntro />
       <HowItWorks />
+      <HomeGallery />
       <OfficialLinks />
       <HomeCta />
     </div>

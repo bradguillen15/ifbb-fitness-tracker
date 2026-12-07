@@ -97,6 +97,14 @@ export const en: Dictionary = {
       title: "Ready to train?",
       text: "Log your circuit session and watch yourself improve in History.",
     },
+    photoBy: "Photo:",
+    galleryTitle: "Training in pictures",
+    images: {
+      hero: "Athlete lifting a kettlebell overhead during a functional training session in a gym",
+      ropes: "Athlete training with battle ropes under a concrete overpass",
+      gym: "Woman training with battle ropes in a functional training gym",
+      rope: "Athlete swinging a heavy rope in front of a white brick wall",
+    },
     linksTitle: "Official IFBB links and calendar",
   },
   ui: {

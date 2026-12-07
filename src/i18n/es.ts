@@ -100,6 +100,14 @@ export const es = {
       title: "¿Listo para entrenar?",
       text: "Registra tu sesión del circuito y mira cómo evolucionas en el Historial.",
     },
+    photoBy: "Foto:",
+    galleryTitle: "El entrenamiento en imágenes",
+    images: {
+      hero: "Atleta levantando una kettlebell sobre la cabeza durante un entrenamiento funcional en un gimnasio",
+      ropes: "Atleta entrenando con cuerdas de batalla bajo un puente de concreto",
+      gym: "Mujer entrenando con cuerdas de batalla en un gimnasio de entrenamiento funcional",
+      rope: "Atleta moviendo una cuerda pesada frente a una pared de ladrillo blanco",
+    },
     linksTitle: "Enlaces oficiales IFBB y calendario",
   },
   ui: {
