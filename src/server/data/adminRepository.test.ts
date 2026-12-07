@@ -6,8 +6,7 @@ import { seedDatabase } from "@/db/seed/seed";
 import { createTempDb, type TempDb } from "@/test/tempDb";
 import { CatalogConflictError, ForbiddenError, LastAdminError } from "@/server/admin/errors";
 import { AdminRepository } from "./adminRepository";
-import { NotFoundError } from "./dbRepository";
-import { DbRepository } from "./dbRepository";
+import { DbRepository, InvalidDataError, NotFoundError } from "./dbRepository";
 import { loadCatalog } from "./catalog";
 
 const ADMIN = "demo-admin";
@@ -183,6 +182,14 @@ describe("AdminRepository", () => {
       await expect(repo.upsertSession({ ...session, notes: "edited after the change" })).resolves.toBeUndefined();
       const [after] = (await repo.load()).sessions.filter((s) => s.id === session.id);
       expect(after.results[1]).toMatchObject({ exerciseId: "plata-2", name: "Jefferson squat", weightKg: 60 });
+    });
+
+    it("refuses a NEW session that still uses the deactivated exercise", async () => {
+      const repo = new DbRepository(temp.db, ATLETA);
+      const [existing] = (await repo.load()).sessions.filter((s) => s.categoryId === "plata");
+      await expect(repo.upsertSession({ ...existing, id: "stale-client-session" })).rejects.toBeInstanceOf(
+        InvalidDataError,
+      );
     });
 
     it("hands the tie-break over when the replaced exercise held it", async () => {

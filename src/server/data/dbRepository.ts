@@ -144,12 +144,13 @@ export class DbRepository implements Repository {
   }
 
   async upsertSession(session: Session): Promise<void> {
-    await this.assertKnownExercises([session]);
-
     const [existing] = await this.db
       .select({ userId: sessions.userId })
       .from(sessions)
       .where(eq(sessions.id, session.id));
+    // Catalog edits apply to new sessions only: an existing session keeps its (possibly
+    // since deactivated) exercises, a new one must use the current catalog.
+    await this.assertKnownExercises([session], { activeOnly: !existing });
     // Same answer for "missing" and "someone else's": no existence leak across users.
     if (existing && existing.userId !== this.userId) throw new NotFoundError("Session");
 
@@ -329,17 +330,20 @@ export class DbRepository implements Repository {
       .where(eq(weightEntries.userId, this.userId));
   }
 
-  /** Every station must point at a catalog exercise of the session's own category. */
-  private async assertKnownExercises(list: readonly Session[]): Promise<void> {
+  /** Every station must point at a catalog exercise of the session's own category (an active one when `activeOnly`). */
+  private async assertKnownExercises(
+    list: readonly Session[],
+    { activeOnly = false }: { activeOnly?: boolean } = {},
+  ): Promise<void> {
     const ids = [...new Set(list.flatMap((s) => s.results.map((r) => r.exerciseId)))];
     if (ids.length === 0) return;
     const known = new Map<string, string>();
     for (const part of chunks(ids, 200)) {
       const rows = await this.db
-        .select({ id: exercises.id, categoryId: exercises.categoryId })
+        .select({ id: exercises.id, categoryId: exercises.categoryId, active: exercises.active })
         .from(exercises)
         .where(inArray(exercises.id, part));
-      for (const row of rows) known.set(row.id, row.categoryId);
+      for (const row of rows) if (row.active || !activeOnly) known.set(row.id, row.categoryId);
     }
     for (const session of list) {
       for (const result of session.results) {
