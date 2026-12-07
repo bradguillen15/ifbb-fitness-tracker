@@ -18,7 +18,8 @@
     "db:seed": "tsx scripts/seed-local.ts",
     "db:reset": "tsx scripts/seed-local.ts --reset",
     "db:catalog": "tsx scripts/seed-catalog.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "icons": "tsx scripts/generate-icons.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.17.4",
@@ -41,6 +42,7 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "sharp": "^0.35.6",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",
