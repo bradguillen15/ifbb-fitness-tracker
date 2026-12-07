@@ -75,3 +75,23 @@ describe("nearestPointIndex", () => {
     expect(nearestPointIndex([], 5)).toBe(-1);
   });
 });
+
+describe("buildChart with decimal values", () => {
+  const kg = [72.5, 73.2, 71.9, 72.0].map((value) => ({ value, group: "kg" }));
+
+  it("keeps every point inside the plotted area and the ticks on whole numbers", () => {
+    const m = buildChart(kg, 336, 170, 20, 12);
+    for (const p of m.points) {
+      expect(p.y).toBeGreaterThanOrEqual(20);
+      expect(p.y).toBeLessThanOrEqual(170 - 12);
+    }
+    for (const t of m.ticks) expect(Number.isInteger(t.label)).toBe(true);
+    expect(m.ticks[0].label).toBeGreaterThan(73.2);
+    expect(m.ticks[2].label).toBeLessThan(71.9);
+  });
+
+  it("does not collapse a nearly flat series", () => {
+    const flat = buildChart([72.5, 72.6].map((value) => ({ value, group: "kg" })), 336, 170, 20, 12);
+    expect(flat.points[0].y).not.toBe(flat.points[1].y);
+  });
+});
