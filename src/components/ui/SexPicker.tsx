@@ -1,4 +1,7 @@
+"use client";
+
 import type { Sex } from "@/domain/types";
+import { useI18n } from "@/hooks/useLocale";
 
 interface SexPickerProps {
   value: Sex | null;
@@ -15,19 +18,16 @@ export function SexPicker({
   value,
   onChange,
   error,
-  hint = "Define los pesos de cada ejercicio.",
+  hint: hintProp,
   inset = false,
 }: SexPickerProps) {
+  const { t } = useI18n();
+  const hint = hintProp === undefined ? t.sex.hint : hintProp;
   return (
     <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-      <legend className="mb-1.5 p-0 text-[12px] text-muted">Sexo</legend>
+      <legend className="mb-1.5 p-0 text-[12px] text-muted">{t.sex.label}</legend>
       <div className="flex gap-2">
-        {(
-          [
-            ["male", "Hombre"],
-            ["female", "Mujer"],
-          ] as const
-        ).map(([option, label]) => (
+        {(["male", "female"] as const).map((option) => (
           <button
             key={option}
             type="button"
@@ -41,7 +41,7 @@ export function SexPicker({
                   : "hover-border border-border bg-surface text-text lg:bg-bg"
             }`}
           >
-            {label}
+            {t.sex[option]}
           </button>
         ))}
       </div>

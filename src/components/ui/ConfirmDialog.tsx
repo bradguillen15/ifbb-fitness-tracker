@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { useI18n } from "@/hooks/useLocale";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -18,10 +19,11 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel,
-  cancelLabel = "Cancelar",
+  cancelLabel,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -52,7 +54,7 @@ export function ConfirmDialog({
           onClick={onCancel}
           className="pressable hover-border h-12 flex-1 rounded-xl border border-border font-semibold text-text"
         >
-          {cancelLabel}
+          {cancelLabel ?? t.common.cancel}
         </button>
         <button
           type="button"
