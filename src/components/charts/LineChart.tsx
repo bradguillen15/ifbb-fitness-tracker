@@ -166,7 +166,7 @@ export function LineChart({
             y1={l.y1}
             x2={l.x2}
             y2={l.y2}
-            stroke="#4B515B"
+            stroke="var(--chart-guide)"
             strokeWidth={2}
             strokeDasharray="4 4"
           />

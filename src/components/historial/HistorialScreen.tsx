@@ -168,7 +168,7 @@ function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardPr
               className="flex min-h-[34px] items-center justify-between gap-3 border-b text-[13px]"
               style={{ borderBottomColor: "var(--divider-soft)" }}
             >
-              <span className="text-[#c9cdd3]">
+              <span className="text-text-soft">
                 {i + 1}. {result.name}
                 <span className="text-muted"> · {formatWeight(result.weightKg)}</span>
               </span>

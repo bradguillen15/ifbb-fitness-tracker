@@ -15,10 +15,11 @@ export const CATEGORY_LABELS: Record<CategoryId, string> = {
   oro: "Oro",
 };
 
+/** CSS variables, so each theme supplies its own legible tone (see globals.css). */
 export const CATEGORY_COLORS: Record<CategoryId, string> = {
-  bronce: "#C8742B",
-  plata: "#9AA3AD",
-  oro: "#E2B33C",
+  bronce: "var(--bronce)",
+  plata: "var(--plata)",
+  oro: "var(--oro)",
 };
 
 export function getCategory(
