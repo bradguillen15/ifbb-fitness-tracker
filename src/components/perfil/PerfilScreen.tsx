@@ -8,7 +8,7 @@ import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { SexPicker } from "@/components/ui/SexPicker";
 import { formatDateEs, todayISO } from "@/domain/dates";
-import { MAX_BODY_WEIGHT_KG, MIN_BODY_WEIGHT_KG } from "@/domain/limits";
+import { MAX_BODY_WEIGHT_KG, MAX_HEIGHT_CM, MIN_BODY_WEIGHT_KG, MIN_HEIGHT_CM } from "@/domain/limits";
 import type { BodyWeightEntry, CategoryId, Profile, Sex } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
 
@@ -18,6 +18,13 @@ const fieldClass =
 function parseKg(raw: string): number | null {
   const n = Number(raw.replace(",", "."));
   return Number.isFinite(n) && n >= MIN_BODY_WEIGHT_KG && n <= MAX_BODY_WEIGHT_KG ? Math.round(n * 10) / 10 : null;
+}
+
+/** Empty means no height; `undefined` means the text is not a valid height. */
+function parseHeight(raw: string): number | null | undefined {
+  if (!raw.trim()) return null;
+  const n = Number(raw.replace(",", "."));
+  return Number.isFinite(n) && n >= MIN_HEIGHT_CM && n <= MAX_HEIGHT_CM ? Math.round(n * 10) / 10 : undefined;
 }
 
 export function PerfilScreen() {
@@ -53,6 +60,7 @@ function ProfileForm({
   const [name, setName] = useState(profile?.name ?? "");
   const [sex, setSex] = useState<Sex | null>(profile?.sex ?? null);
   const [mainCategory, setMainCategory] = useState<CategoryId>(profile?.mainCategory ?? "bronce");
+  const [heightInput, setHeightInput] = useState(profile?.heightCm?.toString() ?? "");
   const [weights, setWeights] = useState<BodyWeightEntry[]>(profile?.bodyWeights ?? []);
   const [weightInput, setWeightInput] = useState("");
   const [weightDate, setWeightDate] = useState(() => todayISO());
@@ -79,12 +87,18 @@ function ProfileForm({
       setError("Elige tu sexo: define los pesos de cada ejercicio.");
       return;
     }
+    const heightCm = parseHeight(heightInput);
+    if (heightCm === undefined) {
+      setError(`Escribe una altura válida en cm (entre ${MIN_HEIGHT_CM} y ${MAX_HEIGHT_CM}).`);
+      return;
+    }
     setError(null);
     try {
       await onSave({
         name: name.trim(),
         sex,
         mainCategory,
+        ...(heightCm === null ? {} : { heightCm }),
         bodyWeights: [...weights].sort((a, b) => (a.date < b.date ? -1 : 1)),
       });
       toast.success("Perfil guardado");
@@ -122,6 +136,20 @@ function ProfileForm({
           size="lg"
           value={mainCategory}
           onChange={(v) => v !== "all" && setMainCategory(v)}
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="altura-p" className="text-[12px] text-muted">
+          Altura (cm, opcional)
+        </label>
+        <input
+          id="altura-p"
+          inputMode="decimal"
+          value={heightInput}
+          onChange={(e) => setHeightInput(e.target.value)}
+          placeholder="175"
+          className={`${fieldClass} tnum`}
         />
       </div>
 
