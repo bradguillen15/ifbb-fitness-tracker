@@ -4,9 +4,11 @@ import { useState } from "react";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { SexPicker } from "@/components/ui/SexPicker";
 import type { CategoryId, Profile, Sex } from "@/domain/types";
+import { useI18n } from "@/hooks/useLocale";
 
 /** Shown the first time someone registers a session without a local profile. */
 export function ProfileSetupForm({ onSave }: { onSave: (profile: Profile) => Promise<void> }) {
+  const { t } = useI18n();
   const [sex, setSex] = useState<Sex | null>(null);
   const [mainCategory, setMainCategory] = useState<CategoryId>("bronce");
   const [saving, setSaving] = useState(false);
@@ -28,16 +30,16 @@ export function ProfileSetupForm({ onSave }: { onSave: (profile: Profile) => Pro
       className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-4 lg:mx-auto lg:w-full lg:max-w-[480px] lg:p-8"
     >
       <div>
-        <p className="font-display m-0 text-[18px] font-bold">Antes de empezar</p>
+        <p className="font-display m-0 text-[18px] font-bold">{t.registrar.setupTitle}</p>
         <p className="mt-1 mb-0 text-[13px] text-muted">
-          Los pesos de cada ejercicio dependen de tu sexo. Puedes cambiarlo después en Perfil.
+          {t.registrar.setupBody}
         </p>
       </div>
 
       <SexPicker value={sex} onChange={setSex} hint={null} inset />
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-[12px] text-muted">Categoría principal</span>
+        <span className="text-[12px] text-muted">{t.registrar.mainCategory}</span>
         <CategoryPills
           size="lg"
           value={mainCategory}
@@ -50,7 +52,7 @@ export function ProfileSetupForm({ onSave }: { onSave: (profile: Profile) => Pro
         disabled={!sex || saving}
         className="pressable hover-accent h-12 rounded-xl bg-accent font-bold text-bg disabled:opacity-50"
       >
-        Continuar
+        {t.registrar.continue}
       </button>
     </form>
   );

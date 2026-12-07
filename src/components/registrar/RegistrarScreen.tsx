@@ -12,6 +12,7 @@ import { newId } from "@/domain/id";
 import { todayISO } from "@/domain/dates";
 import { STATION_COUNT, type Profile } from "@/domain/types";
 import { useAppData, useCatalog } from "@/hooks/useAppData";
+import { useI18n } from "@/hooks/useLocale";
 import { ProfileSetupForm } from "./ProfileSetupForm";
 import { SessionForm, type SessionFormValues } from "./SessionForm";
 
@@ -19,6 +20,7 @@ import { SessionForm, type SessionFormValues } from "./SessionForm";
 export function RegistrarScreen() {
   const router = useRouter();
   const editId = useSearchParams().get("id");
+  const { t } = useI18n();
   const { store, ready, data } = useAppData();
   const catalog = useCatalog();
   // Cache Components keeps this route alive (hidden) after navigating away, so
@@ -26,7 +28,7 @@ export function RegistrarScreen() {
   const [formVersion, setFormVersion] = useState(0);
 
   const isEdit = editId !== null;
-  const title = isEdit ? "Editar sesión" : "Registrar sesión";
+  const title = isEdit ? t.registrar.editTitle : t.registrar.createTitle;
 
   if (!ready || !catalog) {
     return (
@@ -53,10 +55,10 @@ export function RegistrarScreen() {
       <>
         <PageHeader title={title} />
         <p className="m-0 text-[14px] text-muted">
-          No encontramos esa sesión. Puede que ya se haya borrado.
+          {t.registrar.notFound}
         </p>
         <Link href="/historial" className="link-accent font-semibold no-underline">
-          Volver al historial
+          {t.registrar.backToHistory}
         </Link>
       </>
     );
@@ -96,7 +98,7 @@ export function RegistrarScreen() {
               }),
             );
             setFormVersion((v) => v + 1);
-            toast.success("Sesión actualizada");
+            toast.success(t.registrar.updated);
             router.push("/historial");
           }}
         />
@@ -138,7 +140,7 @@ export function RegistrarScreen() {
             }),
           );
           setFormVersion((v) => v + 1);
-          toast.success("Sesión guardada");
+          toast.success(t.registrar.saved);
           router.push("/");
         }}
       />
