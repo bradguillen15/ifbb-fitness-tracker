@@ -21,6 +21,12 @@ export const metadata: Metadata = {
   title: "Fitness Challenge Tracker",
   description:
     "Registra tus sesiones del circuito IFBB Fitness Challenge y mira tu progreso.",
+  applicationName: "IFBB Fitness Tracker",
+  appleWebApp: {
+    capable: true,
+    title: "IFBB Tracker",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
