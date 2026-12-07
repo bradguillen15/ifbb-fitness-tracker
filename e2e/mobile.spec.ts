@@ -84,6 +84,28 @@ test.describe("accounts", () => {
     await expect(page.getByText("e2e-new-account-session")).toBeVisible();
   });
 
+  test("saves the height in Perfil and it survives a reload", async ({ page }) => {
+    const stamp = Date.now();
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Correo").fill(`dani.${stamp}@e2e.test`);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await gotoReady(page, "/perfil");
+    await page.getByRole("button", { name: "Hombre" }).click();
+    await page.getByLabel("Altura (cm, opcional)").fill("300");
+    await page.getByRole("button", { name: "Guardar perfil" }).click();
+    await expect(page.getByText("Escribe una altura válida")).toBeVisible();
+
+    await page.getByLabel("Altura (cm, opcional)").fill("178.5");
+    await page.getByRole("button", { name: "Guardar perfil" }).click();
+    await expect(page.getByText("Perfil guardado")).toBeVisible();
+
+    await gotoReady(page, "/perfil");
+    await expect(page.getByLabel("Altura (cm, opcional)")).toHaveValue("178.5");
+  });
+
   test("rejects a duplicate email in Spanish", async ({ page }) => {
     await gotoReady(page, "/registro");
     await page.getByLabel("Correo").fill("atleta@demo.local");
