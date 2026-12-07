@@ -21,9 +21,10 @@ Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 Strategy: single branch, micro-commits. RDD: off (global). Route: one delegated writer.
 
 ## Tasks
-- [ ] H1 Two theme modes: resolver, no-flash script, `useTheme`, toggle, dictionaries, unit and e2e tests, `viewport.themeColor`.
-- [ ] H2 Informative home; progress moves to Historial; unit and e2e tests updated; new e2e that the home shows no personal stats.
+- [x] H1 Two theme modes: resolver, no-flash script, `useTheme`, toggle, dictionaries, unit and e2e tests, `viewport.themeColor`.
+- [x] H2 Informative home; progress moves to Historial; unit and e2e tests updated; new e2e that the home shows no personal stats.
 - [ ] H3 Home images: data module + unit test, `remotePatterns`, hero and section images with credits, e2e and build check.
 
 ## Progress
-(none yet)
+- H1 done: `ThemePreference` is `light | dark`, default dark. `parseThemePreference` maps a stored `system` (and anything unknown) to dark, so no separate migration step is needed. `resolveTheme`, the OS listener and the matchMedia branch are gone; `useTheme` returns `{ theme, setTheme }`. The no-flash script only checks for `light`. `viewport.themeColor` is a single dark value (`#0F1115`): browser chrome cannot read the in-app choice, so a light choice keeps a dark address bar. e2e: default dark under both OS schemes, only Claro and Oscuro offered, system migrates, light persists. Commits: refactor(theme), feat(theme), test(e2e).
+- H2 done: `HomeScreen` is informative only (intro with levels, "How it works" steps, official links and calendar, closing CTA to /registrar) and never reads user data. Progress moved to `ProgressSummary` at the top of Historial (container; reuses `Stat`, `BestMarks`, `LineChart`, moved to `components/historial`). The Historial category pills now filter both the progress and the list; the range select and exercise picker live in the summary. The guest banner and the register button moved to Historial too (`RegisterButton` is in `components/ui`, with a new `inline` placement). Saving a session now returns to /historial (was /). i18n: progress keys moved to `historial.progress.*`; home empty-state keys dropped (Historial has its own empty state); new `home.tagline`, `home.howItWorks`, `home.cta`. e2e: assertions moved to Historial; new tests for the home content and for no personal stats on the home for a signed-in user.
