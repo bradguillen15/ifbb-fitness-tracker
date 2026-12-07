@@ -38,14 +38,14 @@ describe("registerUser", () => {
     expect(ok.ok).toBe(true);
     // 40 characters, 80 bytes.
     const tooLong = await registerUser(temp.db, { email: "bytes.no@correo.com", password: "ñ".repeat(40) }, 4);
-    expect(tooLong).toMatchObject({ ok: false, fieldErrors: { password: expect.stringContaining("72 bytes") } });
+    expect(tooLong).toMatchObject({ ok: false, fieldErrors: { password: "password_too_long" } });
   });
 
   it("reports a duplicate email in Spanish", async () => {
     const result = await registerUser(temp.db, { ...valid, email: "atleta@demo.local" }, 4);
     expect(result).toEqual({
       ok: false,
-      fieldErrors: { email: "Ya existe una cuenta con este correo." },
+      fieldErrors: { email: "email_taken" },
     });
   });
 
@@ -55,7 +55,7 @@ describe("registerUser", () => {
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.find((r) => !r.ok)).toEqual({
       ok: false,
-      fieldErrors: { email: "Ya existe una cuenta con este correo." },
+      fieldErrors: { email: "email_taken" },
     });
   });
 
@@ -75,7 +75,7 @@ describe("registerUserLimited", () => {
       const dup = { email: "atleta@demo.local", password: "contraseña-segura" };
       for (let i = 0; i < 5; i++) {
         const r = await registerUserLimited(temp.db, limiter, "9.9.9.9", dup, 4);
-        expect(r).toEqual({ ok: false, fieldErrors: { email: "Ya existe una cuenta con este correo." } });
+        expect(r).toEqual({ ok: false, fieldErrors: { email: "email_taken" } });
       }
       expect(await registerUserLimited(temp.db, limiter, "9.9.9.9", dup, 4)).toEqual({
         ok: false,

@@ -8,21 +8,24 @@ import { REGISTER_IP_RULE } from "@/server/security/rules";
 import { hashPassword, passwordSchema } from "./password";
 
 export const registerSchema = z.object({
-  email: z.string().trim().toLowerCase().max(120).email("Escribe un correo válido."),
-  password: passwordSchema.min(8, "La contraseña debe tener al menos 8 caracteres."),
+  email: z.string().trim().toLowerCase().max(120).email("email_invalid"),
+  password: passwordSchema.min(8, "password_short"),
 });
 
 export type RegisterField = keyof z.infer<typeof registerSchema>;
-export type RegisterFieldErrors = Partial<Record<RegisterField, string>>;
+/** Codes, not copy: the client translates them (see `auth.errors` in the i18n dictionaries). */
+export type RegisterErrorCode = "email_invalid" | "password_short" | "password_too_long" | "email_taken";
+export type RegisterFormErrorCode = "too_many_attempts";
+export type RegisterFieldErrors = Partial<Record<RegisterField, RegisterErrorCode>>;
 
 export type RegisterResult =
   | { ok: true; userId: string }
   | { ok: false; fieldErrors: RegisterFieldErrors }
-  | { ok: false; fieldErrors: RegisterFieldErrors; formError: string };
+  | { ok: false; fieldErrors: RegisterFieldErrors; formError: RegisterFormErrorCode };
 
-export const TOO_MANY_ATTEMPTS = "Demasiados intentos. Intenta de nuevo más tarde.";
+export const TOO_MANY_ATTEMPTS: RegisterFormErrorCode = "too_many_attempts";
 
-const EMAIL_TAKEN = "Ya existe una cuenta con este correo.";
+const EMAIL_TAKEN: RegisterErrorCode = "email_taken";
 
 /** Display name derived from the email local part, e.g. "ana.perez@x.com" -> "ana.perez". */
 export function nameFromEmail(email: string): string {
@@ -37,7 +40,7 @@ export async function registerUser(db: Db, input: unknown, bcryptRounds: number)
     const fieldErrors: RegisterFieldErrors = {};
     for (const issue of parsed.error.issues) {
       const field = issue.path[0] as RegisterField | undefined;
-      if (field && !fieldErrors[field]) fieldErrors[field] = issue.message;
+      if (field && !fieldErrors[field]) fieldErrors[field] = issue.message as RegisterErrorCode;
     }
     return { ok: false, fieldErrors };
   }

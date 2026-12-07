@@ -10,7 +10,7 @@ export const MAX_PASSWORD_BYTES = 72;
 export const passwordSchema = z
   .string()
   .refine((value) => new TextEncoder().encode(value).length <= MAX_PASSWORD_BYTES, {
-    message: "La contraseña puede tener hasta 72 bytes.",
+    message: "password_too_long",
   });
 
 /** Bcrypt cost from `BCRYPT_ROUNDS` (kept low in e2e to stay fast), 4 to 15. */
