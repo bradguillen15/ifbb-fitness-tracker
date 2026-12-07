@@ -117,13 +117,13 @@ test.describe("accounts", () => {
     await expect(list.getByRole("listitem")).toHaveCount(2);
     await expect(list.getByRole("listitem").first()).toContainText("1 dic 2026");
     await expect(list.getByRole("listitem").first()).toContainText("63 kg");
-    await expect(list.getByRole("listitem").last()).toContainText("64.5 kg");
+    await expect(list.getByRole("listitem").last()).toContainText("64,5 kg");
     await expect(page.getByRole("img", { name: /Gráfica del peso corporal\. 2 registros/ })).toBeVisible();
 
     await list.getByRole("button", { name: "Editar el peso del 1 dic 2026" }).click();
     await page.getByLabel("Peso en kg del 1 dic 2026").fill("62.4");
     await page.getByRole("button", { name: "Guardar", exact: true }).click();
-    await expect(list.getByRole("listitem").first()).toContainText("62.4 kg");
+    await expect(list.getByRole("listitem").first()).toContainText("62,4 kg");
 
     await gotoReady(page, "/peso");
     await expect(page.getByRole("list", { name: "Registros de peso" }).getByRole("listitem")).toHaveCount(2);
@@ -274,7 +274,7 @@ test.describe("guest data upload (RF-26)", () => {
     );
     await dialog.getByRole("button", { name: "Subir a mi cuenta" }).click();
 
-    await expect(dialog).toContainText("Se subieron 1 sesión a tu cuenta.");
+    await expect(dialog).toContainText("Se subió 1 sesión a tu cuenta.");
     await dialog.getByRole("button", { name: "Borrar de este navegador" }).click();
     await expect(dialog).toBeHidden();
 
@@ -296,7 +296,7 @@ test.describe("guest data upload (RF-26)", () => {
 
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Subir a mi cuenta" }).click();
-    await expect(dialog).toContainText("Se subieron 1 sesión a tu cuenta.");
+    await expect(dialog).toContainText("Se subió 1 sesión a tu cuenta.");
     await dialog.getByRole("button", { name: "Conservar" }).click();
 
     await gotoReady(page, "/historial");

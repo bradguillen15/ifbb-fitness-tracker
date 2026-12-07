@@ -33,6 +33,13 @@ export const { handlers, auth } = NextAuth({
     }),
   ],
   session: { strategy: "jwt", maxAge: SESSION_MAX_AGE_SECONDS },
+  logger: {
+    // A wrong password is an expected outcome, not a server fault: skip Auth.js's stack trace.
+    error(error) {
+      if (error.name === "CredentialsSignin") return;
+      console.error(error);
+    },
+  },
   secret: resolveAuthSecret(process.env),
   // Required by Auth.js whenever the host is not pinned. When `AUTH_URL` is set (production
   // must set it) Auth.js builds every callback/redirect URL from it and ignores the request
