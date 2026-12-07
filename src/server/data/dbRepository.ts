@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
-import { exercises, sessions, stationResults, users, weightEntries } from "@/db/schema";
+import { exercises, rateLimits, sessions, stationResults, users, weightEntries } from "@/db/schema";
 import type { Repository } from "@/data/repository";
 import { normalizeSession } from "@/domain/session";
 import {
@@ -215,6 +215,24 @@ export class DbRepository implements Repository {
     await runBatch(this.db, statements);
 
     return { inserted: toInsert.length, skipped: upload.sessions.length - toInsert.length };
+  }
+
+  /**
+   * Permanently removes the account and everything it owns. Children are deleted
+   * explicitly (not only through the cascades) and in one batch, so it is all or nothing.
+   */
+  async deleteAccount(): Promise<void> {
+    const [user] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, this.userId));
+    if (!user) throw new NotFoundError("User");
+
+    const ownSessionIds = this.db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, this.userId));
+    await runBatch(this.db, [
+      this.db.delete(stationResults).where(inArray(stationResults.sessionId, ownSessionIds)),
+      this.db.delete(sessions).where(eq(sessions.userId, this.userId)),
+      this.db.delete(weightEntries).where(eq(weightEntries.userId, this.userId)),
+      this.db.delete(rateLimits).where(eq(rateLimits.key, `signin:email:${user.email}`)),
+      this.db.delete(users).where(eq(users.id, this.userId)),
+    ]);
   }
 
   // -- helpers -------------------------------------------------------------

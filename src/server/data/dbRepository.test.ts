@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { catalog } from "@/data/catalog";
-import { sessions, stationResults, users, weightEntries } from "@/db/schema";
+import { rateLimits, sessions, stationResults, users, weightEntries } from "@/db/schema";
 import { seedDatabase } from "@/db/seed/seed";
 import { getCategory } from "@/domain/catalog";
 import { createSession } from "@/domain/session";
@@ -253,6 +253,43 @@ describe("DbRepository", () => {
       expect(result.inserted).toBe(1);
       expect((await b.load()).sessions.find((s) => s.id === victim.id)).toEqual(victim);
       expect((await a.load()).sessions.some((s) => s.notes === "clash")).toBe(true);
+    });
+  });
+
+  describe("deleteAccount", () => {
+    it("removes the user and all their rows, and nothing from other users", async () => {
+      await temp.db.insert(users).values({ id: "leaving", name: "leaving", email: "leaving@e2e.test", passwordHash: null });
+      const leaving = new DbRepository(temp.db, "leaving");
+      await leaving.saveProfile({
+        name: "",
+        sex: "male",
+        mainCategory: "bronce",
+        bodyWeights: [{ date: "2026-12-01", kg: 80 }],
+      });
+      await leaving.upsertSession(buildSession("leaving-1", "2026-12-02"));
+      await temp.db.insert(rateLimits).values([
+        { key: "signin:email:leaving@e2e.test", count: 2, windowStart: Date.now() },
+        { key: "signin:email:atleta@demo.local", count: 1, windowStart: Date.now() },
+      ]);
+      const othersBefore = await b.load();
+      const sessionsBefore = (await a.load()).sessions.length;
+
+      await leaving.deleteAccount();
+
+      expect(await temp.db.select().from(users).where(eq(users.id, "leaving"))).toEqual([]);
+      expect(await temp.db.select().from(sessions).where(eq(sessions.userId, "leaving"))).toEqual([]);
+      expect(await temp.db.select().from(stationResults).where(eq(stationResults.sessionId, "leaving-1"))).toEqual([]);
+      expect(await temp.db.select().from(weightEntries).where(eq(weightEntries.userId, "leaving"))).toEqual([]);
+      const keys = (await temp.db.select().from(rateLimits)).map((r) => r.key);
+      expect(keys).not.toContain("signin:email:leaving@e2e.test");
+      expect(keys).toContain("signin:email:atleta@demo.local");
+      expect(await b.load()).toEqual(othersBefore);
+      expect((await a.load()).sessions).toHaveLength(sessionsBefore);
+      await expect(leaving.load()).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it("refuses an unknown user without touching anything", async () => {
+      await expect(new DbRepository(temp.db, "nobody").deleteAccount()).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 
