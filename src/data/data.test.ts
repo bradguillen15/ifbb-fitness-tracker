@@ -36,6 +36,12 @@ describe("LocalStorageRepository", () => {
     expect(again.sessions).toEqual([s1, s2].map((s) => ({ ...s, bodyWeightKg: 61.5 })));
   });
 
+  it("keeps the optional height in the guest profile", async () => {
+    const repo = new LocalStorageRepository(createMemoryStorage());
+    await repo.saveProfile({ ...profile, heightCm: 171.5 });
+    expect((await repo.load()).profile?.heightCm).toBe(171.5);
+  });
+
   it("recomputes totals instead of trusting the client", async () => {
     const repo = new LocalStorageRepository(createMemoryStorage());
     const s = makeSession("1", "2026-11-01", "oro", repsFor(60));
