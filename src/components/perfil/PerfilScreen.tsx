@@ -12,6 +12,7 @@ import { SexPicker } from "@/components/ui/SexPicker";
 import { MAX_HEIGHT_CM, MIN_HEIGHT_CM } from "@/domain/limits";
 import type { CategoryId, Profile, Sex } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
+import { useI18n } from "@/hooks/useLocale";
 
 const fieldClass =
   "h-11 rounded-[10px] border border-border bg-surface px-3 lg:bg-bg text-[14px] text-text font-[inherit]";
@@ -24,11 +25,12 @@ function parseHeight(raw: string): number | null | undefined {
 }
 
 export function PerfilScreen() {
+  const { t } = useI18n();
   const { store, ready, data } = useAppData();
   if (!ready) {
     return (
       <>
-        <PageHeader title="Perfil" />
+        <PageHeader title={t.perfil.title} />
         <LoadingBlock />
       </>
     );
@@ -36,7 +38,7 @@ export function PerfilScreen() {
   // Remount the form if the stored profile changes underneath it.
   return (
     <NarrowPage>
-      <PageHeader title="Perfil" />
+      <PageHeader title={t.perfil.title} />
       <ProfileForm
         key={data.profile ? JSON.stringify(data.profile) : "none"}
         profile={data.profile}
@@ -54,6 +56,7 @@ function ProfileForm({
   profile: Profile | null;
   onSave: (profile: Profile) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState(profile?.name ?? "");
   const [sex, setSex] = useState<Sex | null>(profile?.sex ?? null);
   const [mainCategory, setMainCategory] = useState<CategoryId>(profile?.mainCategory ?? "bronce");
@@ -63,12 +66,12 @@ function ProfileForm({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!sex) {
-      setError("Elige tu sexo: define los pesos de cada ejercicio.");
+      setError(t.perfil.errorSex);
       return;
     }
     const heightCm = parseHeight(heightInput);
     if (heightCm === undefined) {
-      setError(`Escribe una altura válida en cm (entre ${MIN_HEIGHT_CM} y ${MAX_HEIGHT_CM}).`);
+      setError(t.perfil.errorHeight(MIN_HEIGHT_CM, MAX_HEIGHT_CM));
       return;
     }
     setError(null);
@@ -80,9 +83,9 @@ function ProfileForm({
         ...(heightCm === null ? {} : { heightCm }),
         bodyWeights: profile?.bodyWeights ?? [],
       });
-      toast.success("Perfil guardado");
+      toast.success(t.perfil.saved);
     } catch {
-      setError("No se pudo guardar el perfil. Intenta de nuevo.");
+      setError(t.perfil.errorSave);
     }
   };
 
@@ -90,7 +93,7 @@ function ProfileForm({
     <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS}`} noValidate>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="nombre-p" className="text-[12px] text-muted">
-          Nombre
+          {t.perfil.name}
         </label>
         <input
           id="nombre-p"
@@ -104,11 +107,11 @@ function ProfileForm({
       <SexPicker
         value={sex}
         onChange={setSex}
-        hint="Define los pesos de los ejercicios. Las sesiones ya registradas conservan los suyos."
+        hint={t.perfil.sexHint}
       />
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-[12px] text-muted">Categoría principal</span>
+        <span className="text-[12px] text-muted">{t.perfil.mainCategory}</span>
         <CategoryPills
           size="lg"
           value={mainCategory}
@@ -118,7 +121,7 @@ function ProfileForm({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="altura-p" className="text-[12px] text-muted">
-          Altura (cm, opcional)
+          {t.perfil.height}
         </label>
         <input
           id="altura-p"
@@ -131,9 +134,9 @@ function ProfileForm({
       </div>
 
       <p className="m-0 text-[13px] text-muted">
-        Tu peso corporal tiene su propia sección.{" "}
+        {t.perfil.bodyWeightNote}{" "}
         <Link href="/peso" className="link-accent inline-flex min-h-11 items-center font-semibold">
-          Ir a Peso corporal
+          {t.perfil.goBodyWeight}
         </Link>
       </p>
 
@@ -148,7 +151,7 @@ function ProfileForm({
         type="submit"
         className="pressable hover-accent flex h-14 items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg"
       >
-        Guardar perfil
+        {t.perfil.save}
       </button>
     </form>
   );

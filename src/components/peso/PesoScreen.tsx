@@ -15,17 +15,18 @@ import {
   sortWeightsDesc,
   upsertWeight,
 } from "@/domain/bodyWeight";
-import { formatDateEs, todayISO } from "@/domain/dates";
+import { formatDate, formatNumber, todayISO } from "@/domain/dates";
 import { MAX_BODY_WEIGHT_KG, MIN_BODY_WEIGHT_KG } from "@/domain/limits";
 import type { BodyWeightEntry, Profile } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
+import { useI18n } from "@/hooks/useLocale";
 
 const fieldClass =
   "h-11 w-full min-w-0 rounded-[10px] border border-border bg-bg px-3 text-[14px] text-text font-[inherit]";
 const cardClass = "flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4";
-const invalidKgMessage = `Escribe un peso válido en kg (entre ${MIN_BODY_WEIGHT_KG} y ${MAX_BODY_WEIGHT_KG}).`;
 
 export function PesoScreen() {
+  const { t } = useI18n();
   const { store, ready, data } = useAppData();
   const profile = data.profile;
 
@@ -35,22 +36,22 @@ export function PesoScreen() {
       await store.saveProfile({ ...profile, bodyWeights });
       toast.success(message);
     } catch {
-      toast.error("No se pudo guardar el peso. Intenta de nuevo.");
+      toast.error(t.peso.saveFailed);
     }
   };
 
   return (
     <NarrowPage>
-      <PageHeader title="Peso corporal" />
+      <PageHeader title={t.peso.title} />
       {!ready ? (
         <LoadingBlock />
       ) : !profile ? (
         <section className={cardClass}>
           <p className="m-0 text-[14px] text-muted">
-            Antes de registrar tu peso completa tu perfil: elige tu sexo y tu categoría.
+            {t.peso.needProfile}
           </p>
           <Link href="/perfil" className="link-accent inline-flex min-h-11 items-center font-semibold">
-            Ir a Perfil
+            {t.peso.goProfile}
           </Link>
         </section>
       ) : (
@@ -67,6 +68,7 @@ function WeightSection({
   profile: Profile;
   onSave: (weights: BodyWeightEntry[], message: string) => Promise<void>;
 }) {
+  const { t, locale } = useI18n();
   const weights = profile.bodyWeights;
   const ascending = useMemo(() => sortWeightsAsc(weights), [weights]);
   const descending = useMemo(() => sortWeightsDesc(weights), [weights]);
@@ -76,12 +78,12 @@ function WeightSection({
     <>
       <AddForm
         onAdd={(entry) =>
-          onSave(upsertWeight(weights, entry), weights.some((w) => w.date === entry.date) ? "Peso actualizado" : "Peso guardado")
+          onSave(upsertWeight(weights, entry), weights.some((w) => w.date === entry.date) ? t.peso.updated : t.peso.saved)
         }
       />
 
       <section className={cardClass}>
-        <p className="font-display m-0 text-[16px] font-bold">Evolución</p>
+        <p className="font-display m-0 text-[16px] font-bold">{t.peso.evolution}</p>
         <LineChart
           key={`${ascending.length}-${ascending.at(-1)?.date ?? ""}-${ascending.at(-1)?.kg ?? ""}`}
           data={chartData}
@@ -90,31 +92,29 @@ function WeightSection({
           top={24}
           bottom={12}
           colorFor={() => "var(--accent)"}
-          ariaLabel={`Gráfica del peso corporal. ${ascending.length} ${
-            ascending.length === 1 ? "registro" : "registros"
-          }. Usa las flechas para recorrer los puntos.`}
-          emptyText="Aún no hay pesos registrados."
+          ariaLabel={t.peso.chartLabel(ascending.length)}
+          emptyText={t.peso.chartEmpty}
           tipMargin={60}
           renderTip={(i) => (
             <span className="tnum">
-              <strong>{ascending[i].kg} kg</strong> · {formatDateEs(ascending[i].date)}
+              <strong>{formatNumber(ascending[i].kg, locale)} kg</strong> · {formatDate(ascending[i].date, locale)}
             </span>
           )}
         />
       </section>
 
       <section className={cardClass}>
-        <p className="font-display m-0 text-[16px] font-bold">Registros</p>
+        <p className="font-display m-0 text-[16px] font-bold">{t.peso.records}</p>
         {descending.length === 0 ? (
-          <p className="m-0 text-[12px] text-muted">Cada sesión guarda tu peso vigente ese día.</p>
+          <p className="m-0 text-[12px] text-muted">{t.peso.recordsEmpty}</p>
         ) : (
-          <ul aria-label="Registros de peso" className="m-0 flex list-none flex-col p-0">
+          <ul aria-label={t.peso.recordsLabel} className="m-0 flex list-none flex-col p-0">
             {descending.map((w) => (
               <WeightRow
                 key={`${w.date}-${w.kg}`}
                 entry={w}
-                onEdit={(next) => onSave(editWeight(weights, w.date, next), "Peso actualizado")}
-                onDelete={() => onSave(removeWeight(weights, w.date), "Peso eliminado")}
+                onEdit={(next) => onSave(editWeight(weights, w.date, next), t.peso.updated)}
+                onDelete={() => onSave(removeWeight(weights, w.date), t.peso.deleted)}
               />
             ))}
           </ul>
@@ -125,6 +125,7 @@ function WeightSection({
 }
 
 function AddForm({ onAdd }: { onAdd: (entry: BodyWeightEntry) => Promise<void> }) {
+  const { t } = useI18n();
   const [kgInput, setKgInput] = useState("");
   const [date, setDate] = useState(() => todayISO());
   const [error, setError] = useState<string | null>(null);
@@ -132,8 +133,8 @@ function AddForm({ onAdd }: { onAdd: (entry: BodyWeightEntry) => Promise<void> }
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const kg = parseBodyWeightKg(kgInput);
-    if (kg === null) return setError(invalidKgMessage);
-    if (!date) return setError("Elige la fecha del peso.");
+    if (kg === null) return setError(t.peso.invalidKg(MIN_BODY_WEIGHT_KG, MAX_BODY_WEIGHT_KG));
+    if (!date) return setError(t.peso.pickDate);
     setError(null);
     await onAdd({ date, kg });
     setKgInput("");
@@ -141,24 +142,24 @@ function AddForm({ onAdd }: { onAdd: (entry: BodyWeightEntry) => Promise<void> }
 
   return (
     <form onSubmit={submit} noValidate className={cardClass}>
-      <p className="font-display m-0 text-[16px] font-bold">Añadir peso</p>
+      <p className="font-display m-0 text-[16px] font-bold">{t.peso.addTitle}</p>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="peso-kg" className="text-[12px] text-muted">
-            Peso (kg)
+            {t.peso.weightKg}
           </label>
           <input
             id="peso-kg"
             inputMode="decimal"
             value={kgInput}
             onChange={(e) => setKgInput(e.target.value)}
-            placeholder="72.5"
+            placeholder={t.peso.placeholder}
             className={`${fieldClass} tnum`}
           />
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="peso-fecha" className="text-[12px] text-muted">
-            Fecha
+            {t.peso.date}
           </label>
           <input
             id="peso-fecha"
@@ -169,7 +170,7 @@ function AddForm({ onAdd }: { onAdd: (entry: BodyWeightEntry) => Promise<void> }
           />
         </div>
         <button type="submit" className="pressable hover-accent h-11 rounded-[10px] bg-accent px-4 font-bold text-bg">
-          Añadir
+          {t.peso.add}
         </button>
       </div>
       {error && (
@@ -177,7 +178,7 @@ function AddForm({ onAdd }: { onAdd: (entry: BodyWeightEntry) => Promise<void> }
           {error}
         </p>
       )}
-      <p className="m-0 text-[12px] text-muted">Un peso por día: añadir en una fecha ya registrada lo reemplaza.</p>
+      <p className="m-0 text-[12px] text-muted">{t.peso.onePerDay}</p>
     </form>
   );
 }
@@ -191,17 +192,18 @@ function WeightRow({
   onEdit: (next: BodyWeightEntry) => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
+  const { t, locale } = useI18n();
   const [editing, setEditing] = useState(false);
   const [kgInput, setKgInput] = useState(String(entry.kg));
   const [date, setDate] = useState(entry.date);
   const [error, setError] = useState<string | null>(null);
-  const label = formatDateEs(entry.date);
+  const label = formatDate(entry.date, locale);
   const rowStyle = { borderBottomColor: "var(--divider-soft)" };
 
   const saveEdit = async () => {
     const kg = parseBodyWeightKg(kgInput);
-    if (kg === null) return setError(invalidKgMessage);
-    if (!date) return setError("Elige la fecha del peso.");
+    if (kg === null) return setError(t.peso.invalidKg(MIN_BODY_WEIGHT_KG, MAX_BODY_WEIGHT_KG));
+    if (!date) return setError(t.peso.pickDate);
     setError(null);
     await onEdit({ date, kg });
     setEditing(false);
@@ -212,14 +214,14 @@ function WeightRow({
       <li className="flex flex-col gap-2 border-b py-2" style={rowStyle}>
         <div className="grid grid-cols-2 gap-2">
           <input
-            aria-label={`Fecha del peso del ${label}`}
+            aria-label={t.peso.dateOf(label)}
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
             className={`${fieldClass} px-2`}
           />
           <input
-            aria-label={`Peso en kg del ${label}`}
+            aria-label={t.peso.kgOf(label)}
             inputMode="decimal"
             value={kgInput}
             onChange={(e) => setKgInput(e.target.value)}
@@ -237,14 +239,14 @@ function WeightRow({
             onClick={() => void saveEdit()}
             className="pressable hover-accent h-11 flex-1 rounded-[10px] bg-accent font-bold text-bg"
           >
-            Guardar
+            {t.peso.save}
           </button>
           <button
             type="button"
             onClick={() => setEditing(false)}
             className="pressable hover-border h-11 flex-1 rounded-[10px] border border-border font-semibold text-text"
           >
-            Cancelar
+            {t.peso.cancel}
           </button>
         </div>
       </li>
@@ -255,22 +257,22 @@ function WeightRow({
     <li className="flex min-h-11 items-center justify-between gap-2 border-b text-[13px]" style={rowStyle}>
       <span className="text-muted">{label}</span>
       <span className="flex items-center gap-1">
-        <span className="tnum mr-2 font-semibold">{entry.kg} kg</span>
+        <span className="tnum mr-2 font-semibold">{formatNumber(entry.kg, locale)} kg</span>
         <button
           type="button"
-          aria-label={`Editar el peso del ${label}`}
+          aria-label={t.peso.editOf(label)}
           onClick={() => setEditing(true)}
           className="pressable hover-border h-11 rounded-[10px] px-3 text-text"
         >
-          Editar
+          {t.peso.edit}
         </button>
         <button
           type="button"
-          aria-label={`Eliminar el peso del ${label}`}
+          aria-label={t.peso.deleteOf(label)}
           onClick={() => void onDelete()}
           className="pressable h-11 rounded-[10px] px-3 text-negative"
         >
-          Eliminar
+          {t.peso.delete}
         </button>
       </span>
     </li>
