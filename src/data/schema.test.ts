@@ -28,4 +28,14 @@ describe("input bounds", () => {
     expect(profileSchema.safeParse({ ...base, name: "x".repeat(61) }).success).toBe(false);
     expect(profileSchema.safeParse({ ...base, bodyWeights: [{ date: "2026-11-01", kg: 501 }] }).success).toBe(false);
   });
+
+  it("bounds the optional height", () => {
+    const base = { name: "", sex: "male", mainCategory: "oro", bodyWeights: [] };
+    const ok = (heightCm?: number) => profileSchema.safeParse({ ...base, heightCm }).success;
+    expect(ok()).toBe(true);
+    expect(ok(100)).toBe(true);
+    expect(ok(250)).toBe(true);
+    expect(ok(99.9)).toBe(false);
+    expect(ok(251)).toBe(false);
+  });
 });
