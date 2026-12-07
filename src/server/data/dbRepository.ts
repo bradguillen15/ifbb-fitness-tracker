@@ -42,7 +42,7 @@ export interface GuestUpload {
   sessions: Session[];
   bodyWeights: BodyWeightEntry[];
   /** Guest sex and category; fills only what the account does not have yet. */
-  profile?: Pick<Profile, "sex" | "mainCategory"> | null;
+  profile?: Pick<Profile, "sex" | "mainCategory" | "heightCm"> | null;
 }
 
 export interface GuestUploadResult {
@@ -117,6 +117,7 @@ export class DbRepository implements Repository {
             name: user.name,
             sex: user.sex,
             mainCategory: user.mainCategory as CategoryId,
+            ...(user.heightCm !== null ? { heightCm: user.heightCm } : {}),
             bodyWeights: weights,
           }
         : null;
@@ -197,6 +198,7 @@ export class DbRepository implements Repository {
           .set({
             sex: sql`coalesce(${users.sex}, ${upload.profile.sex})`,
             mainCategory: sql`coalesce(${users.mainCategory}, ${upload.profile.mainCategory})`,
+            heightCm: sql`coalesce(${users.heightCm}, ${upload.profile.heightCm ?? null})`,
           })
           .where(eq(users.id, this.userId)),
       );
@@ -233,6 +235,8 @@ export class DbRepository implements Repository {
         .set({
           sex: profile.sex,
           mainCategory: profile.mainCategory,
+          // The form sends the whole profile, so a missing height means it was cleared.
+          heightCm: profile.heightCm ?? null,
           // An empty name (guest profile) must not blank the account name.
           ...(name ? { name } : {}),
         })

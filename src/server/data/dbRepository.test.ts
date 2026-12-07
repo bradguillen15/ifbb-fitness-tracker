@@ -124,6 +124,18 @@ describe("DbRepository", () => {
     });
   });
 
+  describe("height", () => {
+    it("saves, loads and clears the optional height", async () => {
+      const profile = (await b.load()).profile!;
+      await b.saveProfile({ ...profile, heightCm: 168.5 });
+      expect((await b.load()).profile?.heightCm).toBe(168.5);
+      expect((await a.load()).profile?.heightCm).toBeUndefined();
+
+      await b.saveProfile({ ...(await b.load()).profile!, heightCm: undefined });
+      expect((await b.load()).profile).not.toHaveProperty("heightCm");
+    });
+  });
+
   describe("account without a profile", () => {
     it("loads a null profile until sex and category are saved, keeping the account name", async () => {
       await temp.db.insert(users).values({
@@ -183,6 +195,16 @@ describe("DbRepository", () => {
           mainCategory: "oro",
           bodyWeights: [],
         });
+      });
+
+      it("carries the guest height into an account that has none, never overwriting one", async () => {
+        await insertUser("profile-height");
+        const repo = new DbRepository(temp.db, "profile-height");
+        const guest = { sex: "male" as const, mainCategory: "oro" as const };
+        await repo.uploadGuestData({ sessions: [], bodyWeights: [], profile: { ...guest, heightCm: 180 } });
+        expect((await repo.load()).profile?.heightCm).toBe(180);
+        await repo.uploadGuestData({ sessions: [], bodyWeights: [], profile: { ...guest, heightCm: 190 } });
+        expect((await repo.load()).profile?.heightCm).toBe(180);
       });
 
       it("does not overwrite an existing profile", async () => {
