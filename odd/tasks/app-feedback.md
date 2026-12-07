@@ -46,7 +46,7 @@ Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 - [x] T2 Fix the Google button flicker and the signed-in form flash on `/ingresar` and `/registro`. Route: delegated writer.
 - [x] T3 Height in the profile (Perfil and profile setup), in both repositories and in the guest upload. Route: delegated writer.
 - [x] T4 Body weight as its own section: dated entries (add, edit, delete) and a body-weight chart. Route: delegated writer.
-- [ ] T5 Delete account (Perfil, with confirmation). Removes the user and their data; the guest can keep local data. Unit and e2e tests. Route: delegated writer.
+- [x] T5 Delete account (Perfil, with confirmation). Removes the user and their data; the guest can keep local data. Unit and e2e tests. Route: delegated writer.
 - [ ] T6 Admin panel (RF-20 to RF-23): admin-only route and nav entry, server-side role checks on every admin action. Edit, reorder, deactivate and create exercises with their men and women weights. Change the tie-break exercise. Grant and revoke admin. Unit and e2e tests, including that a non-admin is refused. Route: delegated writer.
 - [ ] T7 Informative home: what the Fitness Challenge is, the levels, and the official links (rules, levels, competition system, events calendar, 2026 calendar PDF). Route: delegated writer.
 - [ ] T8 PWA: manifest, kettlebell icon (F) at all sizes plus the apple touch icon, layout metadata. Route: delegated writer.
@@ -64,6 +64,7 @@ Mode: off (no configuration). Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`
 - T2 done: 087654b. Form keeps its space but is invisible until googleEnabled is known and auth resolved (no layout shift; signed-in users never see it). Build-time detection rejected: the flag is intentionally per-request. e2e: layout stability + signed-in redirect. Lint, typecheck and targeted e2e pass
 - T3 done: c14cba9 (limits, schema, types), 19f2b1f (repository), 6dc70e7 (guest upload), 21762d1 (Perfil input), 710d620, 4f86ba2 (e2e). Height is optional in Perfil only (not in ProfileSetupForm); saveProfile treats a missing heightCm as cleared; guest upload coalesces. Bounds 100-250 cm. Unit tests and targeted e2e pass.
 - T4 done: domain helpers + tests (bodyWeight.ts, chart decimal test), PesoScreen at /peso, nav entry, Perfil now links to it, e2e. Weights still live in the profile (saveProfile); guests without a profile are sent to Perfil first. One weight per date (add on an existing date replaces). Chart ticks work for decimal kg as is (test added). Targeted e2e passes.
+- T5 done: DbRepository.deleteAccount (explicit batch: results, sessions, weights, email rate-limit key, user; user id from auth() only), deleteAccountAction, DeleteAccountSection in Perfil with ConfirmDialog (signs out and returns home as guest; local guest data untouched), unit tests (own rows only, unknown user) and e2e (register, log session, delete, cannot sign in).
 
 ## Next step
-T5.
+T6.
