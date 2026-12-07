@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { GuestBanner } from "@/components/shell/GuestBanner";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
+import { RegisterButton } from "@/components/ui/RegisterButton";
 import { TONE_CLASS } from "@/components/ui/tone";
 import { CATEGORY_COLORS, formatWeight } from "@/domain/catalog";
 import { formatDate } from "@/domain/dates";
@@ -19,6 +21,7 @@ import {
 import type { CategoryId, Session } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
 import { useI18n } from "@/hooks/useLocale";
+import { ProgressSummary } from "./ProgressSummary";
 
 export function HistorialScreen() {
   const { t } = useI18n();
@@ -46,6 +49,7 @@ export function HistorialScreen() {
     return (
       <>
         <PageHeader title={t.historial.title} />
+        <GuestBanner />
         <section className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface px-6 py-10 text-center">
           <p className="font-display m-0 text-[20px] font-bold">{t.historial.emptyTitle}</p>
           <p className="m-0 max-w-[280px] text-[14px] text-muted">
@@ -87,7 +91,10 @@ export function HistorialScreen() {
       <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-6">
         <PageHeader title={t.historial.title} />
         <CategoryPills includeAll compact value={category} onChange={setCategory} />
+        <RegisterButton placement="header" />
       </div>
+      <GuestBanner />
+      <ProgressSummary category={category} />
       <p className="m-0 text-[12px] text-muted lg:text-[13px]">
         {rows.length === 0 ? t.historial.noneInCategory : t.historial.summary(rows.length)}
       </p>
@@ -103,6 +110,8 @@ export function HistorialScreen() {
           />
         ))}
       </ul>
+      <div className="flex-1 lg:hidden" />
+      <RegisterButton placement="bottom" />
     </>
   );
 }
