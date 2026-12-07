@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { LineChart } from "@/components/charts/LineChart";
 import { GuestBanner } from "@/components/shell/GuestBanner";
@@ -32,6 +31,10 @@ import {
 } from "@/domain/stats";
 import type { CategoryId } from "@/domain/types";
 import { useAppData, useCatalog } from "@/hooks/useAppData";
+import { BestMarks } from "./BestMarks";
+import { HomeInfo } from "./HomeInfo";
+import { RegisterButton } from "./RegisterButton";
+import { Stat } from "./Stat";
 
 const HEADER_CLASS =
   "flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-5 lg:gap-y-4";
@@ -120,6 +123,7 @@ export function HomeScreen() {
             Registra tu primera sesión del circuito y aquí verás cómo suben tus repeticiones.
           </p>
         </section>
+        <HomeInfo />
         <div className="flex-1 lg:hidden" />
         <RegisterButton placement="bottom" />
       </>
@@ -273,68 +277,17 @@ export function HomeScreen() {
         </div>
       </section>
 
-      <section className="hidden flex-col gap-1 rounded-2xl border border-border bg-surface p-6 lg:flex">
-        <h2 className="font-display m-0 mb-2 text-[18px] font-bold">Mejores marcas</h2>
-        <p className="m-0 mb-2 text-[12px] text-muted">Mejor total en una sesión completa</p>
-        {CATEGORY_IDS.map((id) => (
-          <div
-            key={id}
-            className="flex min-h-12 items-center gap-2.5 border-b text-[14px]"
-            style={{ borderBottomColor: "var(--divider-soft)" }}
-          >
-            <span className="size-2.5 rounded-full" style={{ background: CATEGORY_COLORS[id] }} />
-            <span className="flex-1">{CATEGORY_LABELS[id]}</span>
-            <span className="font-display tnum text-[20px] font-bold">
-              {bests.totalByCategory[id] ?? "-"}
-            </span>
-          </div>
-        ))}
-        <div className="flex min-h-12 items-center justify-between text-[14px]">
-          <span className="text-muted">Sesiones registradas</span>
-          <span className="tnum font-semibold">{data.sessions.length}</span>
-        </div>
-        <div className="flex min-h-12 items-center justify-between text-[14px]">
-          <span className="text-muted">Última sesión</span>
-          <span className="tnum font-semibold">{formatDateEs(lastSessionDate)}</span>
-        </div>
-      </section>
+      <BestMarks
+        totalByCategory={bests.totalByCategory}
+        sessionCount={data.sessions.length}
+        lastSessionDate={lastSessionDate}
+      />
       </div>
+
+      <HomeInfo />
 
       <div className="flex-1 lg:hidden" />
       <RegisterButton placement="bottom" />
     </>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  toneClass = "",
-}: {
-  label: string;
-  value: string;
-  toneClass?: string;
-}) {
-  return (
-    <div className="rounded-[10px] bg-bg p-2.5">
-      <p className="m-0 text-[11px] text-muted">{label}</p>
-      <p className={`tnum mt-0.5 mb-0 text-[18px] font-semibold ${toneClass}`}>{value}</p>
-    </div>
-  );
-}
-
-/** Full-width button at the bottom on phones; a compact button in the header on desktop. */
-function RegisterButton({ placement }: { placement: "header" | "bottom" }) {
-  const layout =
-    placement === "header"
-      ? "hidden h-12 rounded-xl px-5 text-[15px] lg:order-4 lg:flex"
-      : "h-14 rounded-2xl text-[16px] lg:hidden";
-  return (
-    <Link
-      href="/registrar"
-      className={`pressable hover-accent flex items-center justify-center bg-accent font-bold text-bg no-underline ${layout}`}
-    >
-      + Registrar sesión
-    </Link>
   );
 }
