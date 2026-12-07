@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import { LineChart } from "@/components/charts/LineChart";
 import { GuestBanner } from "@/components/shell/GuestBanner";
@@ -11,11 +10,10 @@ import { TONE_CLASS } from "@/components/ui/tone";
 import {
   CATEGORY_COLORS,
   CATEGORY_IDS,
-  CATEGORY_LABELS,
   findExercise,
   firstExerciseId,
 } from "@/domain/catalog";
-import { formatDateEs, todayISO } from "@/domain/dates";
+import { formatDate, todayISO } from "@/domain/dates";
 import {
   DEFAULT_RANGE,
   RANGES,
@@ -32,6 +30,12 @@ import {
 } from "@/domain/stats";
 import type { CategoryId } from "@/domain/types";
 import { useAppData, useCatalog } from "@/hooks/useAppData";
+import { useI18n } from "@/hooks/useLocale";
+import type { Dictionary } from "@/i18n";
+import { BestMarks } from "./BestMarks";
+import { HomeInfo } from "./HomeInfo";
+import { RegisterButton } from "./RegisterButton";
+import { Stat } from "./Stat";
 
 const HEADER_CLASS =
   "flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-5 lg:gap-y-4";
@@ -39,13 +43,14 @@ const HEADER_CLASS =
 const selectClass =
   "rounded-[10px] border border-border bg-bg px-2 text-text font-[inherit]";
 
-function deltaSentence(delta: number | null): string {
-  if (delta === null) return "Sin comparación";
-  if (delta === 0) return "Igual que la anterior";
-  return `${formatSigned(delta)} vs anterior`;
+function deltaSentence(delta: number | null, t: Dictionary): string {
+  if (delta === null) return t.home.noComparison;
+  if (delta === 0) return t.home.sameAsPrevious;
+  return t.home.vsPrevious(formatSigned(delta));
 }
 
 export function HomeScreen() {
+  const { t, locale } = useI18n();
   const { ready, data } = useAppData();
   const catalog = useCatalog();
   const [category, setCategory] = useState<CategoryId | "all">("all");
@@ -74,7 +79,7 @@ export function HomeScreen() {
   const rangeSelect = (id: string) => (
     <>
       <label htmlFor={id} className="sr-only">
-        Rango de tiempo
+        {t.home.timeRange}
       </label>
       <select
         id={id}
@@ -84,14 +89,14 @@ export function HomeScreen() {
       >
         {RANGES.map((r) => (
           <option key={r.id} value={r.id}>
-            {r.label}
+            {t.ranges[r.id]}
           </option>
         ))}
       </select>
     </>
   );
 
-  const title = <PageHeader title="Tu progreso" className="lg:order-1" />;
+  const title = <PageHeader title={t.home.title} className="lg:order-1" />;
   const banner = <GuestBanner className="lg:order-5 lg:basis-full" />;
 
   if (!ready || !catalog || !view) {
@@ -115,11 +120,12 @@ export function HomeScreen() {
           {banner}
         </div>
         <section className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface px-6 py-10 text-center lg:py-16">
-          <p className="font-display m-0 text-[20px] font-bold">Aún no tienes sesiones</p>
+          <p className="font-display m-0 text-[20px] font-bold">{t.home.emptyTitle}</p>
           <p className="m-0 max-w-[280px] text-[14px] text-muted lg:max-w-[360px]">
-            Registra tu primera sesión del circuito y aquí verás cómo suben tus repeticiones.
+            {t.home.emptyText}
           </p>
         </section>
+        <HomeInfo />
         <div className="flex-1 lg:hidden" />
         <RegisterButton placement="bottom" />
       </>
@@ -167,18 +173,18 @@ export function HomeScreen() {
       <section className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 lg:p-6">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="m-0 text-[12px] text-muted">Repeticiones totales · última sesión</p>
+            <p className="m-0 text-[12px] text-muted">{t.home.totalRepsLastSession}</p>
             <p className="font-display tnum mt-0.5 mb-0 text-[30px] font-bold lg:text-[38px]">
-              {last ? `${last.totalReps} reps` : "-"}
+              {last ? t.common.reps(last.totalReps) : "-"}
             </p>
             {last && (
               <p className={`tnum m-0 text-[13px] ${TONE_CLASS[deltaTone(lastDelta)]}`}>
-                {deltaSentence(lastDelta)}
+                {deltaSentence(lastDelta, t)}
               </p>
             )}
             {bestTotal !== undefined && bestCategory && (
               <p className="tnum mt-0.5 mb-0 text-[12px] text-muted">
-                Mejor total en {CATEGORY_LABELS[bestCategory]}: {bestTotal}
+                {t.home.bestTotalIn(t.categories[bestCategory], bestTotal)}
               </p>
             )}
           </div>
@@ -194,17 +200,15 @@ export function HomeScreen() {
           bottom={12}
           colorFor={(g) => CATEGORY_COLORS[g as CategoryId]}
           isMedal={(i) => list[i].type === "competition"}
-          ariaLabel={`Gráfica de repeticiones totales por sesión. ${list.length} ${
-            list.length === 1 ? "sesión" : "sesiones"
-          } en el rango. Usa las flechas para recorrer los puntos.`}
-          emptyText="No hay sesiones en este rango."
+          ariaLabel={t.home.totalChartLabel(list.length)}
+          emptyText={t.home.totalChartEmpty}
           tipMargin={84}
           renderTip={(i) => (
             <span className="tnum">
-              <strong>{list[i].totalReps} reps</strong> · {CATEGORY_LABELS[list[i].categoryId]}
+              <strong>{t.common.reps(list[i].totalReps)}</strong> · {t.categories[list[i].categoryId]}
               <br />
-              {formatDateEs(list[i].date)}
-              {list[i].type === "competition" && " · Competencia"}
+              {formatDate(list[i].date, locale)}
+              {list[i].type === "competition" && ` · ${t.home.competition}`}
             </span>
           )}
         />
@@ -216,11 +220,11 @@ export function HomeScreen() {
                 className="size-2.5 rounded-full"
                 style={{ background: CATEGORY_COLORS[id] }}
               />
-              {CATEGORY_LABELS[id]}
+              {t.categories[id]}
             </span>
           ))}
           <span className="tnum ml-auto">
-            {list.length} {list.length === 1 ? "sesión" : "sesiones"}
+            {t.common.sessions(list.length)}
           </span>
         </div>
       </section>
@@ -228,7 +232,7 @@ export function HomeScreen() {
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:gap-6">
       <section className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4 lg:p-6">
         <label htmlFor="ej-a" className="text-[12px] text-muted">
-          Ver un ejercicio
+          {t.home.viewExercise}
         </label>
         <select
           id="ej-a"
@@ -252,89 +256,38 @@ export function HomeScreen() {
           bottom={10}
           colorFor={() => CATEGORY_COLORS[exCategory]}
           isMedal={(i) => series[i].session.type === "competition"}
-          ariaLabel="Gráfica de repeticiones del ejercicio elegido. Usa las flechas para recorrer los puntos."
-          emptyText="Sin sesiones de este ejercicio en el rango."
+          ariaLabel={t.home.exerciseChartLabel}
+          emptyText={t.home.exerciseChartEmpty}
           tipMargin={60}
           renderTip={(i) => (
             <span className="tnum">
-              <strong>{series[i].reps} reps</strong> · {formatDateEs(series[i].session.date)}
+              <strong>{t.common.reps(series[i].reps)}</strong> · {formatDate(series[i].session.date, locale)}
             </span>
           )}
         />
 
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="Última" value={exLast ? String(exLast.reps) : "-"} />
+          <Stat label={t.home.statLast} value={exLast ? String(exLast.reps) : "-"} />
           <Stat
-            label="Cambio"
+            label={t.home.statChange}
             value={exDelta === null ? "-" : formatSigned(exDelta)}
             toneClass={TONE_CLASS[deltaTone(exDelta)]}
           />
-          <Stat label="Mejor" value={exBest !== undefined ? String(exBest) : "-"} />
+          <Stat label={t.home.statBest} value={exBest !== undefined ? String(exBest) : "-"} />
         </div>
       </section>
 
-      <section className="hidden flex-col gap-1 rounded-2xl border border-border bg-surface p-6 lg:flex">
-        <h2 className="font-display m-0 mb-2 text-[18px] font-bold">Mejores marcas</h2>
-        <p className="m-0 mb-2 text-[12px] text-muted">Mejor total en una sesión completa</p>
-        {CATEGORY_IDS.map((id) => (
-          <div
-            key={id}
-            className="flex min-h-12 items-center gap-2.5 border-b text-[14px]"
-            style={{ borderBottomColor: "var(--divider-soft)" }}
-          >
-            <span className="size-2.5 rounded-full" style={{ background: CATEGORY_COLORS[id] }} />
-            <span className="flex-1">{CATEGORY_LABELS[id]}</span>
-            <span className="font-display tnum text-[20px] font-bold">
-              {bests.totalByCategory[id] ?? "-"}
-            </span>
-          </div>
-        ))}
-        <div className="flex min-h-12 items-center justify-between text-[14px]">
-          <span className="text-muted">Sesiones registradas</span>
-          <span className="tnum font-semibold">{data.sessions.length}</span>
-        </div>
-        <div className="flex min-h-12 items-center justify-between text-[14px]">
-          <span className="text-muted">Última sesión</span>
-          <span className="tnum font-semibold">{formatDateEs(lastSessionDate)}</span>
-        </div>
-      </section>
+      <BestMarks
+        totalByCategory={bests.totalByCategory}
+        sessionCount={data.sessions.length}
+        lastSessionDate={lastSessionDate}
+      />
       </div>
+
+      <HomeInfo />
 
       <div className="flex-1 lg:hidden" />
       <RegisterButton placement="bottom" />
     </>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  toneClass = "",
-}: {
-  label: string;
-  value: string;
-  toneClass?: string;
-}) {
-  return (
-    <div className="rounded-[10px] bg-bg p-2.5">
-      <p className="m-0 text-[11px] text-muted">{label}</p>
-      <p className={`tnum mt-0.5 mb-0 text-[18px] font-semibold ${toneClass}`}>{value}</p>
-    </div>
-  );
-}
-
-/** Full-width button at the bottom on phones; a compact button in the header on desktop. */
-function RegisterButton({ placement }: { placement: "header" | "bottom" }) {
-  const layout =
-    placement === "header"
-      ? "hidden h-12 rounded-xl px-5 text-[15px] lg:order-4 lg:flex"
-      : "h-14 rounded-2xl text-[16px] lg:hidden";
-  return (
-    <Link
-      href="/registrar"
-      className={`pressable hover-accent flex items-center justify-center bg-accent font-bold text-bg no-underline ${layout}`}
-    >
-      + Registrar sesión
-    </Link>
   );
 }

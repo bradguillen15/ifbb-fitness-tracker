@@ -6,12 +6,14 @@ import { GuestDataPrompt } from "@/components/auth/GuestDataPrompt";
 import { Drawer } from "./Drawer";
 import { DrawerProvider } from "./DrawerContext";
 import { NavPanel } from "./NavPanel";
+import { useTheme } from "@/hooks/useTheme";
 
 /**
  * Mobile-first column with the side menu and the toast host. From lg (1024px) the menu
  * becomes a persistent sidebar and the content area widens; below it the drawer is used.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const { resolved } = useTheme();
   return (
     <AuthProvider>
       <DrawerProvider>
@@ -26,7 +28,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Drawer />
         <GuestDataPrompt />
         <Toaster
-          theme="dark"
+          theme={resolved}
           position="top-center"
           toastOptions={{
             style: {

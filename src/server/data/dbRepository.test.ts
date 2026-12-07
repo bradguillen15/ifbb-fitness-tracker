@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { catalog } from "@/data/catalog";
-import { sessions, stationResults, users, weightEntries } from "@/db/schema";
+import { rateLimits, sessions, stationResults, users, weightEntries } from "@/db/schema";
 import { seedDatabase } from "@/db/seed/seed";
 import { getCategory } from "@/domain/catalog";
 import { createSession } from "@/domain/session";
@@ -124,6 +124,18 @@ describe("DbRepository", () => {
     });
   });
 
+  describe("height", () => {
+    it("saves, loads and clears the optional height", async () => {
+      const profile = (await b.load()).profile!;
+      await b.saveProfile({ ...profile, heightCm: 168.5 });
+      expect((await b.load()).profile?.heightCm).toBe(168.5);
+      expect((await a.load()).profile?.heightCm).toBeUndefined();
+
+      await b.saveProfile({ ...(await b.load()).profile!, heightCm: undefined });
+      expect((await b.load()).profile).not.toHaveProperty("heightCm");
+    });
+  });
+
   describe("account without a profile", () => {
     it("loads a null profile until sex and category are saved, keeping the account name", async () => {
       await temp.db.insert(users).values({
@@ -165,6 +177,59 @@ describe("DbRepository", () => {
       expect(weights.find((w) => w.date === "2026-05-01")?.kg).toBe(77);
     });
 
+    describe("guest profile", () => {
+      const insertUser = (id: string, extra: { sex?: "male" | "female"; mainCategory?: string } = {}) =>
+        temp.db.insert(users).values({ id, name: `${id}.name`, email: `${id}@e2e.test`, passwordHash: null, ...extra });
+
+      it("fills a missing profile and keeps the account name", async () => {
+        await insertUser("profile-new");
+        const repo = new DbRepository(temp.db, "profile-new");
+        await repo.uploadGuestData({
+          sessions: [],
+          bodyWeights: [],
+          profile: { sex: "female", mainCategory: "oro" },
+        });
+        expect((await repo.load()).profile).toEqual({
+          name: "profile-new.name",
+          sex: "female",
+          mainCategory: "oro",
+          bodyWeights: [],
+        });
+      });
+
+      it("carries the guest height into an account that has none, never overwriting one", async () => {
+        await insertUser("profile-height");
+        const repo = new DbRepository(temp.db, "profile-height");
+        const guest = { sex: "male" as const, mainCategory: "oro" as const };
+        await repo.uploadGuestData({ sessions: [], bodyWeights: [], profile: { ...guest, heightCm: 180 } });
+        expect((await repo.load()).profile?.heightCm).toBe(180);
+        await repo.uploadGuestData({ sessions: [], bodyWeights: [], profile: { ...guest, heightCm: 190 } });
+        expect((await repo.load()).profile?.heightCm).toBe(180);
+      });
+
+      it("does not overwrite an existing profile", async () => {
+        const before = (await a.load()).profile!;
+        await a.uploadGuestData({
+          sessions: [],
+          bodyWeights: [],
+          profile: { sex: before.sex === "male" ? "female" : "male", mainCategory: "oro" },
+        });
+        const after = (await a.load()).profile!;
+        expect(after.sex).toBe(before.sex);
+        expect(after.mainCategory).toBe(before.mainCategory);
+        expect(after.name).toBe(before.name);
+      });
+
+      it("works without a profile and leaves the account without one", async () => {
+        await insertUser("profile-none");
+        const repo = new DbRepository(temp.db, "profile-none");
+        await repo.uploadGuestData({ sessions: [buildSession("none-1", "2026-08-01")], bodyWeights: [] });
+        const data = await repo.load();
+        expect(data.profile).toBeNull();
+        expect(data.sessions).toHaveLength(1);
+      });
+    });
+
     it("accepts duplicate session ids and duplicate weight dates inside one upload (last wins)", async () => {
       const first = { ...buildSession("dup-1", "2026-07-01"), notes: "first" };
       const last = { ...buildSession("dup-1", "2026-07-01"), notes: "last" };
@@ -188,6 +253,43 @@ describe("DbRepository", () => {
       expect(result.inserted).toBe(1);
       expect((await b.load()).sessions.find((s) => s.id === victim.id)).toEqual(victim);
       expect((await a.load()).sessions.some((s) => s.notes === "clash")).toBe(true);
+    });
+  });
+
+  describe("deleteAccount", () => {
+    it("removes the user and all their rows, and nothing from other users", async () => {
+      await temp.db.insert(users).values({ id: "leaving", name: "leaving", email: "leaving@e2e.test", passwordHash: null });
+      const leaving = new DbRepository(temp.db, "leaving");
+      await leaving.saveProfile({
+        name: "",
+        sex: "male",
+        mainCategory: "bronce",
+        bodyWeights: [{ date: "2026-12-01", kg: 80 }],
+      });
+      await leaving.upsertSession(buildSession("leaving-1", "2026-12-02"));
+      await temp.db.insert(rateLimits).values([
+        { key: "signin:email:leaving@e2e.test", count: 2, windowStart: Date.now() },
+        { key: "signin:email:atleta@demo.local", count: 1, windowStart: Date.now() },
+      ]);
+      const othersBefore = await b.load();
+      const sessionsBefore = (await a.load()).sessions.length;
+
+      await leaving.deleteAccount();
+
+      expect(await temp.db.select().from(users).where(eq(users.id, "leaving"))).toEqual([]);
+      expect(await temp.db.select().from(sessions).where(eq(sessions.userId, "leaving"))).toEqual([]);
+      expect(await temp.db.select().from(stationResults).where(eq(stationResults.sessionId, "leaving-1"))).toEqual([]);
+      expect(await temp.db.select().from(weightEntries).where(eq(weightEntries.userId, "leaving"))).toEqual([]);
+      const keys = (await temp.db.select().from(rateLimits)).map((r) => r.key);
+      expect(keys).not.toContain("signin:email:leaving@e2e.test");
+      expect(keys).toContain("signin:email:atleta@demo.local");
+      expect(await b.load()).toEqual(othersBefore);
+      expect((await a.load()).sessions).toHaveLength(sessionsBefore);
+      await expect(leaving.load()).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it("refuses an unknown user without touching anything", async () => {
+      await expect(new DbRepository(temp.db, "nobody").deleteAccount()).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 

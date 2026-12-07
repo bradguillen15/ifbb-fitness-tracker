@@ -6,6 +6,7 @@ import { CategoryPills } from "@/components/ui/CategoryPills";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { exerciseWeight, formatWeight, getCategory } from "@/domain/catalog";
 import { MAX_REPS } from "@/domain/limits";
+import { useI18n } from "@/hooks/useLocale";
 import { STATION_COUNT, type Catalog, type CategoryId, type Sex, type SessionType } from "@/domain/types";
 
 export interface SessionFormValues {
@@ -33,8 +34,6 @@ interface SessionFormProps {
   onSubmit: (values: SessionFormValues) => Promise<void>;
 }
 
-const SEX_LABEL: Record<Sex, string> = { male: "hombre", female: "mujer" };
-
 const fieldClass =
   "h-11 rounded-[10px] border border-border bg-surface px-2.5 text-[14px] text-text font-[inherit]";
 
@@ -53,6 +52,7 @@ export function SessionForm({
   cancelHref,
   onSubmit,
 }: SessionFormProps) {
+  const { t, locale } = useI18n();
   const [date, setDate] = useState(initial.date);
   const [type, setType] = useState<SessionType>(initial.type);
   const [categoryId, setCategoryId] = useState<CategoryId>(initial.categoryId);
@@ -105,11 +105,11 @@ export function SessionForm({
     event.preventDefault();
     if (saving) return;
     if (!date) {
-      setError("Elige la fecha de la sesión.");
+      setError(t.registrar.errorDate);
       return;
     }
     if (reps.every((r) => r === null)) {
-      setError("Ingresa las repeticiones de al menos una estación.");
+      setError(t.registrar.errorReps);
       return;
     }
     setError(null);
@@ -117,7 +117,7 @@ export function SessionForm({
     try {
       await onSubmit({ date, type, categoryId, reps, notes });
     } catch {
-      setError("No se pudo guardar la sesión. Intenta de nuevo.");
+      setError(t.registrar.errorSave);
       setSaving(false);
     }
   };
@@ -133,7 +133,7 @@ export function SessionForm({
       <div className="grid grid-cols-2 gap-2.5">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="fecha-r" className="text-[12px] text-muted">
-            Fecha
+            {t.registrar.date}
           </label>
           <input
             id="fecha-r"
@@ -146,7 +146,7 @@ export function SessionForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="tipo-r" className="text-[12px] text-muted">
-            Tipo
+            {t.registrar.type}
           </label>
           <select
             id="tipo-r"
@@ -154,14 +154,14 @@ export function SessionForm({
             onChange={(e) => setType(e.target.value as SessionType)}
             className={fieldClass}
           >
-            <option value="training">Entrenamiento</option>
-            <option value="competition">Competencia</option>
+            <option value="training">{t.registrar.training}</option>
+            <option value="competition">{t.registrar.competition}</option>
           </select>
         </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-[12px] text-muted">Categoría</span>
+        <span className="text-[12px] text-muted">{t.registrar.category}</span>
         <CategoryPills
           size="lg"
           value={categoryId}
@@ -170,8 +170,8 @@ export function SessionForm({
         />
         <span className="text-[12px] text-muted">
           {mode === "edit"
-            ? "La categoría no se puede cambiar al editar una sesión."
-            : `Pesos para ${SEX_LABEL[sex]}, según tu perfil`}
+            ? t.registrar.categoryLocked
+            : t.registrar.weightsFor(sex === "male" ? t.sex.maleLower : t.sex.femaleLower)}
         </span>
       </div>
       </div>
@@ -189,13 +189,13 @@ export function SessionForm({
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-[14px] font-semibold">{row.name}</span>
-                <span className="text-[12px] text-muted">{formatWeight(row.weightKg)}</span>
+                <span className="text-[12px] text-muted">{formatWeight(row.weightKg, locale, t.common.bodyWeight)}</span>
               </span>
               <button
                 type="button"
                 disabled={!value}
                 onClick={() => setRep(i, Math.max(0, (value ?? 0) - 1))}
-                aria-label={`Restar una repetición a ${row.name}`}
+                aria-label={t.registrar.subtractRep(row.name)}
                 className="pressable hover-border size-11 flex-none rounded-[10px] border border-border bg-bg text-[20px] text-text disabled:opacity-40"
               >
                 −
@@ -219,13 +219,13 @@ export function SessionForm({
                     handleEnter(i);
                   }
                 }}
-                aria-label={`Repeticiones de ${row.name}`}
+                aria-label={t.registrar.repsOf(row.name)}
                 className="no-spin tnum font-display box-border h-11 w-12 flex-none rounded-[10px] border border-border bg-bg p-0 text-center text-[18px] font-bold text-text placeholder:text-muted/60"
               />
               <button
                 type="button"
                 onClick={() => setRep(i, Math.min(MAX_REPS, (value ?? 0) + 1))}
-                aria-label={`Sumar una repetición a ${row.name}`}
+                aria-label={t.registrar.addRep(row.name)}
                 className="pressable hover-border size-11 flex-none rounded-[10px] border border-border bg-bg text-[20px] text-text"
               >
                 +
@@ -238,22 +238,21 @@ export function SessionForm({
       <div className="contents lg:col-start-1 lg:row-span-2 lg:row-start-2 lg:flex lg:flex-col lg:gap-4 lg:self-start lg:sticky lg:top-8">
       <div className="rounded-[14px] border border-border bg-surface px-4 py-3.5 lg:order-2">
         <div className="flex items-center justify-between">
-          <span className="text-[14px] text-muted">Total</span>
+          <span className="text-[14px] text-muted">{t.registrar.total}</span>
           <span className="font-display tnum text-[28px] font-bold" aria-live="polite">
-            {total} reps
+            {t.common.reps(total)}
           </span>
         </div>
         {missing > 0 && missing < STATION_COUNT && (
           <p className="mt-1 mb-0 text-[12px] text-muted">
-            Faltan {missing} {missing === 1 ? "estación" : "estaciones"}: se guardará como
-            incompleta y no contará en las gráficas.
+            {t.registrar.missing(missing)}
           </p>
         )}
       </div>
 
       <div className="flex flex-col gap-1.5 lg:order-1">
         <label htmlFor="notas-r" className="text-[12px] text-muted">
-          Notas (opcional)
+          {t.registrar.notes}
         </label>
         <textarea
           id="notas-r"
@@ -262,7 +261,7 @@ export function SessionForm({
           maxLength={1000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="Cómo te sentiste, qué ajustar..."
+          placeholder={t.registrar.notesPlaceholder}
           className="resize-y rounded-[10px] border border-border bg-surface p-2.5 text-[14px] text-text font-[inherit]"
         />
       </div>
@@ -279,14 +278,14 @@ export function SessionForm({
           href={cancelHref}
           className="pressable hover-border flex h-14 flex-1 items-center justify-center rounded-2xl border border-border font-semibold text-text no-underline lg:h-12 lg:rounded-xl"
         >
-          Cancelar
+          {t.registrar.cancel}
         </Link>
         <button
           type="submit"
           disabled={saving}
           className="pressable hover-accent flex h-14 flex-[2] items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg disabled:opacity-60 lg:h-12 lg:rounded-xl"
         >
-          {mode === "edit" ? "Guardar cambios" : "Guardar sesión"}
+          {mode === "edit" ? t.registrar.saveChanges : t.registrar.saveSession}
         </button>
       </div>
 
@@ -294,9 +293,9 @@ export function SessionForm({
 
       <ConfirmDialog
         open={pendingCategory !== null}
-        title="¿Cambiar de categoría?"
-        message="Las repeticiones que ingresaste se borrarán y se cargarán los ejercicios de la nueva categoría."
-        confirmLabel="Cambiar"
+        title={t.registrar.changeCategoryTitle}
+        message={t.registrar.changeCategoryMessage}
+        confirmLabel={t.registrar.change}
         onConfirm={confirmCategory}
         onCancel={() => setPendingCategory(null)}
       />

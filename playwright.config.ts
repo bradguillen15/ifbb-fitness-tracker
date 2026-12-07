@@ -17,6 +17,8 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: "retain-on-failure",
+    // The app defaults to Spanish for Spanish browsers; the suite asserts Spanish copy.
+    locale: "es-ES",
     ...devices["Desktop Chrome"],
   },
   // Both projects share one throwaway database and run one after the other.
@@ -28,7 +30,7 @@ export default defineConfig({
     },
     {
       name: "desktop",
-      testMatch: "desktop.spec.ts",
+      testMatch: ["desktop.spec.ts", "pwa.spec.ts", "theme.spec.ts", "language.spec.ts", "sessions.spec.ts"],
       use: { viewport: { width: 1440, height: 900 } },
     },
   ],

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useI18n } from "@/hooks/useLocale";
 import { useDrawer } from "./DrawerContext";
 import { NavPanel } from "./NavPanel";
 
@@ -8,6 +9,7 @@ const FOCUSABLE = "a[href], button:not([disabled])";
 
 export function Drawer() {
   const { isOpen, close } = useDrawer();
+  const { t } = useI18n();
   const panelRef = useRef<HTMLElement>(null);
 
   // Focus moves into the drawer on open; the context returns it on close.
@@ -67,7 +69,7 @@ export function Drawer() {
         />
         <button
           type="button"
-          aria-label="Cerrar menú"
+          aria-label={t.ui.closeMenu}
           tabIndex={-1}
           onClick={() => close()}
           className="drawer-backdrop flex-1 border-none"

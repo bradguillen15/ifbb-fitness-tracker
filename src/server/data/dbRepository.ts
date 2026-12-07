@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
-import { exercises, sessions, stationResults, users, weightEntries } from "@/db/schema";
+import { exercises, rateLimits, sessions, stationResults, users, weightEntries } from "@/db/schema";
 import type { Repository } from "@/data/repository";
 import { normalizeSession } from "@/domain/session";
 import {
@@ -41,6 +41,8 @@ export const MAX_UPLOAD_WEIGHTS = 2000;
 export interface GuestUpload {
   sessions: Session[];
   bodyWeights: BodyWeightEntry[];
+  /** Guest sex and category; fills only what the account does not have yet. */
+  profile?: Pick<Profile, "sex" | "mainCategory" | "heightCm"> | null;
 }
 
 export interface GuestUploadResult {
@@ -115,6 +117,7 @@ export class DbRepository implements Repository {
             name: user.name,
             sex: user.sex,
             mainCategory: user.mainCategory as CategoryId,
+            ...(user.heightCm !== null ? { heightCm: user.heightCm } : {}),
             bodyWeights: weights,
           }
         : null;
@@ -141,12 +144,13 @@ export class DbRepository implements Repository {
   }
 
   async upsertSession(session: Session): Promise<void> {
-    await this.assertKnownExercises([session]);
-
     const [existing] = await this.db
       .select({ userId: sessions.userId })
       .from(sessions)
       .where(eq(sessions.id, session.id));
+    // Catalog edits apply to new sessions only: an existing session keeps its (possibly
+    // since deactivated) exercises, a new one must use the current catalog.
+    await this.assertKnownExercises([session], { activeOnly: !existing });
     // Same answer for "missing" and "someone else's": no existence leak across users.
     if (existing && existing.userId !== this.userId) throw new NotFoundError("Session");
 
@@ -186,6 +190,20 @@ export class DbRepository implements Repository {
     const toInsert = (await this.withoutForeignIds(fresh)).map((s) => normalizeSession(s, []));
 
     const statements: BatchItem<"sqlite">[] = [];
+    if (upload.profile) {
+      // COALESCE keeps an existing value: the account's profile is never overwritten,
+      // and the name is never touched.
+      statements.push(
+        this.db
+          .update(users)
+          .set({
+            sex: sql`coalesce(${users.sex}, ${upload.profile.sex})`,
+            mainCategory: sql`coalesce(${users.mainCategory}, ${upload.profile.mainCategory})`,
+            heightCm: sql`coalesce(${users.heightCm}, ${upload.profile.heightCm ?? null})`,
+          })
+          .where(eq(users.id, this.userId)),
+      );
+    }
     for (const entry of uniqueWeights) {
       statements.push(
         this.db
@@ -198,6 +216,24 @@ export class DbRepository implements Repository {
     await runBatch(this.db, statements);
 
     return { inserted: toInsert.length, skipped: upload.sessions.length - toInsert.length };
+  }
+
+  /**
+   * Permanently removes the account and everything it owns. Children are deleted
+   * explicitly (not only through the cascades) and in one batch, so it is all or nothing.
+   */
+  async deleteAccount(): Promise<void> {
+    const [user] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, this.userId));
+    if (!user) throw new NotFoundError("User");
+
+    const ownSessionIds = this.db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, this.userId));
+    await runBatch(this.db, [
+      this.db.delete(stationResults).where(inArray(stationResults.sessionId, ownSessionIds)),
+      this.db.delete(sessions).where(eq(sessions.userId, this.userId)),
+      this.db.delete(weightEntries).where(eq(weightEntries.userId, this.userId)),
+      this.db.delete(rateLimits).where(eq(rateLimits.key, `signin:email:${user.email}`)),
+      this.db.delete(users).where(eq(users.id, this.userId)),
+    ]);
   }
 
   // -- helpers -------------------------------------------------------------
@@ -218,6 +254,8 @@ export class DbRepository implements Repository {
         .set({
           sex: profile.sex,
           mainCategory: profile.mainCategory,
+          // The form sends the whole profile, so a missing height means it was cleared.
+          heightCm: profile.heightCm ?? null,
           // An empty name (guest profile) must not blank the account name.
           ...(name ? { name } : {}),
         })
@@ -292,17 +330,20 @@ export class DbRepository implements Repository {
       .where(eq(weightEntries.userId, this.userId));
   }
 
-  /** Every station must point at a catalog exercise of the session's own category. */
-  private async assertKnownExercises(list: readonly Session[]): Promise<void> {
+  /** Every station must point at a catalog exercise of the session's own category (an active one when `activeOnly`). */
+  private async assertKnownExercises(
+    list: readonly Session[],
+    { activeOnly = false }: { activeOnly?: boolean } = {},
+  ): Promise<void> {
     const ids = [...new Set(list.flatMap((s) => s.results.map((r) => r.exerciseId)))];
     if (ids.length === 0) return;
     const known = new Map<string, string>();
     for (const part of chunks(ids, 200)) {
       const rows = await this.db
-        .select({ id: exercises.id, categoryId: exercises.categoryId })
+        .select({ id: exercises.id, categoryId: exercises.categoryId, active: exercises.active })
         .from(exercises)
         .where(inArray(exercises.id, part));
-      for (const row of rows) known.set(row.id, row.categoryId);
+      for (const row of rows) if (row.active || !activeOnly) known.set(row.id, row.categoryId);
     }
     for (const session of list) {
       for (const result of session.results) {

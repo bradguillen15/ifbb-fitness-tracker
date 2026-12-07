@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { CATEGORY_IDS } from "@/domain/catalog";
 import { isISODate } from "@/domain/dates";
-import { MAX_REPS, MAX_WEIGHT_KG } from "@/domain/limits";
+import {
+  MAX_EXERCISE_NAME_LENGTH,
+  MAX_HEIGHT_CM,
+  MAX_REPS,
+  MAX_WEIGHT_KG,
+  MIN_HEIGHT_CM,
+} from "@/domain/limits";
 import { SEXES, STATION_COUNT } from "@/domain/types";
 
 const isoDate = z.string().refine(isISODate, { message: "fecha inválida" });
@@ -11,7 +17,7 @@ const categoryId = z.enum(CATEGORY_IDS);
 
 export const resultSchema = z.object({
   exerciseId: id,
-  name: z.string().min(1).max(120),
+  name: z.string().min(1).max(MAX_EXERCISE_NAME_LENGTH),
   weightKg: z.number().nonnegative().max(MAX_WEIGHT_KG).nullable(),
   reps: z.number().int().min(0).max(MAX_REPS).nullable(),
 });
@@ -33,6 +39,7 @@ export const profileSchema = z.object({
   name: z.string().max(60),
   sex: z.enum(SEXES),
   mainCategory: categoryId,
+  heightCm: z.number().min(MIN_HEIGHT_CM).max(MAX_HEIGHT_CM).optional(),
   bodyWeights: z.array(z.object({ date: isoDate, kg: z.number().positive().max(MAX_WEIGHT_KG) })),
 });
 

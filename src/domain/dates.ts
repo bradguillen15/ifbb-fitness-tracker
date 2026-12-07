@@ -1,17 +1,4 @@
-const MONTHS = [
-  "ene",
-  "feb",
-  "mar",
-  "abr",
-  "may",
-  "jun",
-  "jul",
-  "ago",
-  "sep",
-  "oct",
-  "nov",
-  "dic",
-];
+import { INTL_TAGS, type Locale } from "./locale";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -30,10 +17,27 @@ export function daysBetween(from: string, to: string): number {
   return Math.round(toUtcDay(to) - toUtcDay(from));
 }
 
-/** "10 abr 2026" */
-export function formatDateEs(iso: string): string {
+const dateFormats = new Map<Locale, Intl.DateTimeFormat>();
+
+/** "10 abr 2026" (es) or "10 Apr 2026" (en). Calendar dates carry no time zone, so format in UTC. */
+export function formatDate(iso: string, locale: Locale): string {
+  let format = dateFormats.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(INTL_TAGS[locale], {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    dateFormats.set(locale, format);
+  }
   const [y, m, d] = iso.split("-").map(Number);
-  return `${d} ${MONTHS[m - 1]} ${y}`;
+  return format.format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+/** Locale-aware number: decimal comma in es, decimal point in en. */
+export function formatNumber(value: number, locale: Locale, options?: Intl.NumberFormatOptions): string {
+  return new Intl.NumberFormat(INTL_TAGS[locale], options).format(value);
 }
 
 export function isISODate(value: string): boolean {

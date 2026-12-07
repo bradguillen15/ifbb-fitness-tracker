@@ -5,14 +5,13 @@ export type RangeId = "all" | "1y" | "6m" | "3m" | "1m";
 
 export const RANGES: readonly {
   id: RangeId;
-  label: string;
   days: number | null;
 }[] = [
-  { id: "all", label: "Todo el historial", days: null },
-  { id: "1y", label: "Último año", days: 365 },
-  { id: "6m", label: "Últimos 6 meses", days: 182 },
-  { id: "3m", label: "Últimos 3 meses", days: 91 },
-  { id: "1m", label: "Último mes", days: 30 },
+  { id: "all", days: null },
+  { id: "1y", days: 365 },
+  { id: "6m", days: 182 },
+  { id: "3m", days: 91 },
+  { id: "1m", days: 30 },
 ];
 
 export const DEFAULT_RANGE: RangeId = "3m";

@@ -5,3 +5,8 @@ export const MAX_WEIGHT_KG = 500;
 /** Range the profile form accepts for a body weight entry, in kg. */
 export const MIN_BODY_WEIGHT_KG = 20;
 export const MAX_BODY_WEIGHT_KG = 400;
+/** Range accepted for a height, in cm. */
+export const MIN_HEIGHT_CM = 100;
+export const MAX_HEIGHT_CM = 250;
+/** Upper bound for the name of a catalog exercise. */
+export const MAX_EXERCISE_NAME_LENGTH = 120;

@@ -40,8 +40,9 @@ describe("catalog data", () => {
     expect(firstExerciseId({ categories: [] }, "plata")).toBeUndefined();
   });
   it("formats weights", () => {
-    expect(formatWeight(null)).toBe("Peso corporal");
-    expect(formatWeight(12.5)).toBe("12.5 kg");
+    expect(formatWeight(null, "es", "Peso corporal")).toBe("Peso corporal");
+    expect(formatWeight(12.5, "es", "Peso corporal")).toBe("12,5 kg");
+    expect(formatWeight(12.5, "en", "Body weight")).toBe("12.5 kg");
   });
 });
 

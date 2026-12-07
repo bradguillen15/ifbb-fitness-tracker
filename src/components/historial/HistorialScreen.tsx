@@ -7,8 +7,8 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { TONE_CLASS } from "@/components/ui/tone";
-import { CATEGORY_COLORS, CATEGORY_LABELS, formatWeight } from "@/domain/catalog";
-import { formatDateEs } from "@/domain/dates";
+import { CATEGORY_COLORS, formatWeight } from "@/domain/catalog";
+import { formatDate } from "@/domain/dates";
 import {
   deltaTone,
   filterByCategory,
@@ -18,10 +18,10 @@ import {
 } from "@/domain/stats";
 import type { CategoryId, Session } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
-
-const TYPE_LABEL = { training: "Entrenamiento", competition: "Competencia" } as const;
+import { useI18n } from "@/hooks/useLocale";
 
 export function HistorialScreen() {
+  const { t } = useI18n();
   const { store, ready, data } = useAppData();
   const [category, setCategory] = useState<CategoryId | "all">("all");
   // undefined = nobody chose yet, so the newest session starts open like in the design.
@@ -36,7 +36,7 @@ export function HistorialScreen() {
   if (!ready) {
     return (
       <>
-        <PageHeader title="Historial" />
+        <PageHeader title={t.historial.title} />
         <LoadingBlock />
       </>
     );
@@ -45,11 +45,11 @@ export function HistorialScreen() {
   if (data.sessions.length === 0) {
     return (
       <>
-        <PageHeader title="Historial" />
+        <PageHeader title={t.historial.title} />
         <section className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface px-6 py-10 text-center">
-          <p className="font-display m-0 text-[20px] font-bold">Aún no tienes sesiones</p>
+          <p className="font-display m-0 text-[20px] font-bold">{t.historial.emptyTitle}</p>
           <p className="m-0 max-w-[280px] text-[14px] text-muted">
-            Cuando registres una sesión aparecerá aquí, de la más reciente a la más vieja.
+            {t.historial.emptyText}
           </p>
         </section>
         <div className="flex-1" />
@@ -57,7 +57,7 @@ export function HistorialScreen() {
           href="/registrar"
           className="pressable flex h-14 items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg no-underline"
         >
-          + Registrar sesión
+          {t.home.registerCta}
         </Link>
       </>
     );
@@ -69,15 +69,15 @@ export function HistorialScreen() {
     try {
       await store.deleteSession(session.id);
     } catch {
-      toast.error("No se pudo borrar la sesión. Intenta de nuevo.");
+      toast.error(t.historial.deleteFailed);
       return;
     }
-    toast("Sesión borrada", {
+    toast(t.historial.deleted, {
       duration: 6000,
       action: {
-        label: "Deshacer",
+        label: t.historial.undo,
         onClick: () =>
-          void store.upsertSession(session).catch(() => toast.error("No se pudo deshacer el borrado.")),
+          void store.upsertSession(session).catch(() => toast.error(t.historial.undoFailed)),
       },
     });
   };
@@ -85,13 +85,11 @@ export function HistorialScreen() {
   return (
     <>
       <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-6">
-        <PageHeader title="Historial" />
+        <PageHeader title={t.historial.title} />
         <CategoryPills includeAll compact value={category} onChange={setCategory} />
       </div>
       <p className="m-0 text-[12px] text-muted lg:text-[13px]">
-        {rows.length === 0
-          ? "No hay sesiones en esta categoría."
-          : `${rows.length} ${rows.length === 1 ? "sesión" : "sesiones"}, de la más reciente a la más vieja`}
+        {rows.length === 0 ? t.historial.noneInCategory : t.historial.summary(rows.length)}
       </p>
       <ul className="m-0 flex list-none flex-col gap-2 p-0 lg:gap-3">
         {rows.map((session) => (
@@ -118,11 +116,12 @@ interface SessionCardProps {
 }
 
 function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardProps) {
+  const { t, locale } = useI18n();
   const panelId = useId();
   const deltaLabel = !session.complete
-    ? "incompleta"
+    ? t.historial.incomplete
     : delta === null
-      ? "primera"
+      ? t.historial.first
       : formatSigned(delta);
 
   return (
@@ -139,9 +138,9 @@ function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardPr
           style={{ background: CATEGORY_COLORS[session.categoryId] }}
         />
         <span className="flex flex-1 flex-col">
-          <span className="text-[14px] font-semibold">{formatDateEs(session.date)}</span>
+          <span className="text-[14px] font-semibold">{formatDate(session.date, locale)}</span>
           <span className="text-[12px] text-muted">
-            {CATEGORY_LABELS[session.categoryId]} · {TYPE_LABEL[session.type]}
+            {t.categories[session.categoryId]} · {t.historial.types[session.type]}
           </span>
         </span>
         <span className="flex flex-col items-end">
@@ -168,9 +167,9 @@ function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardPr
               className="flex min-h-[34px] items-center justify-between gap-3 border-b text-[13px]"
               style={{ borderBottomColor: "var(--divider-soft)" }}
             >
-              <span className="text-[#c9cdd3]">
+              <span className="text-text-soft">
                 {i + 1}. {result.name}
-                <span className="text-muted"> · {formatWeight(result.weightKg)}</span>
+                <span className="text-muted"> · {formatWeight(result.weightKg, locale, t.common.bodyWeight)}</span>
               </span>
               <span className="tnum font-semibold">{result.reps ?? "—"}</span>
             </div>
@@ -186,14 +185,14 @@ function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardPr
               href={`/registrar?id=${encodeURIComponent(session.id)}`}
               className="link-accent inline-flex min-h-11 items-center text-[13px] font-semibold no-underline"
             >
-              Editar
+              {t.historial.edit}
             </Link>
             <button
               type="button"
               onClick={onDelete}
               className="pressable inline-flex min-h-11 items-center text-[13px] font-semibold text-negative"
             >
-              Borrar
+              {t.historial.delete}
             </button>
           </div>
         </div>

@@ -27,6 +27,7 @@ async function repository(): Promise<DbRepository> {
 const uploadSchema = z.object({
   sessions: z.array(sessionSchema).max(MAX_UPLOAD_SESSIONS),
   bodyWeights: profileSchema.shape.bodyWeights.max(MAX_UPLOAD_WEIGHTS),
+  profile: profileSchema.pick({ sex: true, mainCategory: true, heightCm: true }).nullable().optional(),
 });
 
 export async function loadDataAction(): Promise<AppData> {
@@ -50,4 +51,9 @@ export async function deleteSessionAction(id: unknown): Promise<void> {
 export async function uploadGuestDataAction(input: unknown): Promise<GuestUploadResult> {
   const upload = uploadSchema.parse(input);
   return (await repository()).uploadGuestData(upload);
+}
+
+/** Deletes the signed-in user's account and data. The target is always the session user. */
+export async function deleteAccountAction(): Promise<void> {
+  await (await repository()).deleteAccount();
 }

@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { resetRegisterRateLimit } from "./db";
 import { gotoReady, logSession, openMenu, signIn } from "./helpers";
 
 const LOCAL_KEY = "ifbb-fitness-tracker:v1";
+
+test.beforeEach(resetRegisterRateLimit);
 
 test.describe("guest mode", () => {
   test("logs a full session and sees it on Home and Historial", async ({ page }) => {
@@ -84,6 +87,107 @@ test.describe("accounts", () => {
     await expect(page.getByText("e2e-new-account-session")).toBeVisible();
   });
 
+  test("records, edits and deletes body weights in their own section", async ({ page }) => {
+    const stamp = Date.now();
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Correo").fill(`eva.${stamp}@e2e.test`);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await gotoReady(page, "/peso");
+    await expect(page.getByText("Antes de registrar tu peso completa tu perfil")).toBeVisible();
+
+    await gotoReady(page, "/perfil");
+    await page.getByRole("button", { name: "Mujer" }).click();
+    await page.getByRole("button", { name: "Guardar perfil" }).click();
+    await expect(page.getByText("Perfil guardado")).toBeVisible();
+
+    await gotoReady(page, "/peso");
+    const add = async (date: string, kg: string) => {
+      await page.getByLabel("Fecha", { exact: true }).fill(date);
+      await page.getByLabel("Peso (kg)").fill(kg);
+      await page.getByRole("button", { name: "Añadir", exact: true }).click();
+      await expect(page.getByText("Peso guardado")).toBeVisible();
+    };
+    await add("2026-11-01", "64,5");
+    await add("2026-12-01", "63");
+
+    const list = page.getByRole("list", { name: "Registros de peso" });
+    await expect(list.getByRole("listitem")).toHaveCount(2);
+    await expect(list.getByRole("listitem").first()).toContainText("1 dic 2026");
+    await expect(list.getByRole("listitem").first()).toContainText("63 kg");
+    await expect(list.getByRole("listitem").last()).toContainText("64,5 kg");
+    await expect(page.getByRole("img", { name: /Gráfica del peso corporal\. 2 registros/ })).toBeVisible();
+
+    await list.getByRole("button", { name: "Editar el peso del 1 dic 2026" }).click();
+    await page.getByLabel("Peso en kg del 1 dic 2026").fill("62.4");
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(list.getByRole("listitem").first()).toContainText("62,4 kg");
+
+    await gotoReady(page, "/peso");
+    await expect(page.getByRole("list", { name: "Registros de peso" }).getByRole("listitem")).toHaveCount(2);
+
+    await page
+      .getByRole("list", { name: "Registros de peso" })
+      .getByRole("button", { name: "Eliminar el peso del 1 nov 2026" })
+      .click();
+    await expect(page.getByRole("list", { name: "Registros de peso" }).getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByRole("img", { name: /Gráfica del peso corporal\. 1 registro\./ })).toBeVisible();
+  });
+
+  test("deletes the account with its data and the credentials stop working", async ({ page }) => {
+    const email = `fran.${Date.now()}@e2e.test`;
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Correo").fill(email);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await logSession(page, "e2e-delete-account-session");
+
+    await gotoReady(page, "/perfil");
+    await page.getByRole("button", { name: "Eliminar cuenta" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("¿Eliminar tu cuenta?");
+    await dialog.getByRole("button", { name: "Cancelar" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole("button", { name: "Eliminar cuenta" }).click();
+    await dialog.getByRole("button", { name: "Sí, eliminar" }).click();
+    await expect(page.getByText("Cuenta eliminada")).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toBeVisible();
+
+    await gotoReady(page, "/ingresar");
+    await page.getByLabel("Correo").fill(email);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await expect(page.getByText("Correo o contraseña incorrectos.")).toBeVisible();
+    await expect(page).toHaveURL(/\/ingresar$/);
+  });
+
+  test("saves the height in Perfil and it survives a reload", async ({ page }) => {
+    const stamp = Date.now();
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Correo").fill(`dani.${stamp}@e2e.test`);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await gotoReady(page, "/perfil");
+    await page.getByRole("button", { name: "Hombre" }).click();
+    await page.getByLabel("Altura (cm, opcional)").fill("300");
+    await page.getByRole("button", { name: "Guardar perfil" }).click();
+    await expect(page.getByText("Escribe una altura válida")).toBeVisible();
+
+    await page.getByLabel("Altura (cm, opcional)").fill("178.5");
+    await page.getByRole("button", { name: "Guardar perfil" }).click();
+    await expect(page.getByText("Perfil guardado")).toBeVisible();
+
+    await gotoReady(page, "/perfil");
+    await expect(page.getByLabel("Altura (cm, opcional)")).toHaveValue("178.5");
+  });
+
   test("rejects a duplicate email in Spanish", async ({ page }) => {
     await gotoReady(page, "/registro");
     await page.getByLabel("Correo").fill("atleta@demo.local");
@@ -102,6 +206,24 @@ test.describe("accounts", () => {
       await page.waitForLoadState("networkidle");
       await expect(page.getByRole("button", { name: "Continuar con Google" })).toHaveCount(0);
     }
+  });
+
+  test("auth forms do not shift once visible", async ({ page }) => {
+    for (const path of ["/ingresar", "/registro"]) {
+      await gotoReady(page, path);
+      const submit = page.getByRole("button", { name: /^(Ingresar|Crear cuenta)$/ });
+      await expect(submit).toBeVisible();
+      const before = await submit.boundingBox();
+      await page.waitForLoadState("networkidle");
+      expect(await submit.boundingBox()).toEqual(before);
+    }
+  });
+
+  test("a signed-in user is redirected away from the login form", async ({ page }) => {
+    await signIn(page, "atleta@demo.local");
+    await page.goto("/ingresar");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByLabel("Correo")).toBeHidden();
   });
 
   test("rejects a wrong password", async ({ page }) => {
@@ -152,7 +274,7 @@ test.describe("guest data upload (RF-26)", () => {
     );
     await dialog.getByRole("button", { name: "Subir a mi cuenta" }).click();
 
-    await expect(dialog).toContainText("Se subieron 1 sesión a tu cuenta.");
+    await expect(dialog).toContainText("Se subió 1 sesión a tu cuenta.");
     await dialog.getByRole("button", { name: "Borrar de este navegador" }).click();
     await expect(dialog).toBeHidden();
 
@@ -160,5 +282,28 @@ test.describe("guest data upload (RF-26)", () => {
 
     await gotoReady(page, "/historial");
     await expect(page.getByText("e2e-guest-upload")).toBeVisible();
+  });
+
+  test("a new email account receives the guest profile and session, with no profile setup", async ({ page }) => {
+    await logSession(page, "e2e-guest-profile-upload");
+
+    const stamp = Date.now();
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Correo").fill(`carla.${stamp}@e2e.test`);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Subir a mi cuenta" }).click();
+    await expect(dialog).toContainText("Se subió 1 sesión a tu cuenta.");
+    await dialog.getByRole("button", { name: "Conservar" }).click();
+
+    await gotoReady(page, "/historial");
+    await expect(page.getByText("e2e-guest-profile-upload")).toBeVisible();
+
+    await gotoReady(page, "/registrar");
+    await expect(page.getByLabel(/^Repeticiones de /).first()).toBeVisible();
+    await expect(page.getByText("Antes de empezar")).toHaveCount(0);
   });
 });

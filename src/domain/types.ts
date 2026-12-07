@@ -61,6 +61,8 @@ export interface Profile {
   name: string;
   sex: Sex;
   mainCategory: CategoryId;
+  /** Optional height in cm. */
+  heightCm?: number;
   bodyWeights: BodyWeightEntry[];
 }
 

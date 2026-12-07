@@ -1,3 +1,5 @@
+import { formatNumber } from "./dates";
+import type { Locale } from "./locale";
 import type {
   Catalog,
   CatalogCategory,
@@ -9,16 +11,11 @@ import type {
 
 export const CATEGORY_IDS = ["bronce", "plata", "oro"] as const satisfies readonly CategoryId[];
 
-export const CATEGORY_LABELS: Record<CategoryId, string> = {
-  bronce: "Bronce",
-  plata: "Plata",
-  oro: "Oro",
-};
-
+/** CSS variables, so each theme supplies its own legible tone (see globals.css). */
 export const CATEGORY_COLORS: Record<CategoryId, string> = {
-  bronce: "#C8742B",
-  plata: "#9AA3AD",
-  oro: "#E2B33C",
+  bronce: "var(--bronce)",
+  plata: "var(--plata)",
+  oro: "var(--oro)",
 };
 
 export function getCategory(
@@ -51,9 +48,9 @@ export function exerciseWeight(
   return sex === "male" ? exercise.weightMaleKg : exercise.weightFemaleKg;
 }
 
-/** "Peso corporal" or "12.5 kg". */
-export function formatWeight(kg: number | null): string {
-  return kg === null ? "Peso corporal" : `${kg} kg`;
+/** The body-weight label (translated by the caller) or "12,5 kg" / "12.5 kg" for the locale. */
+export function formatWeight(kg: number | null, locale: Locale, bodyWeightLabel: string): string {
+  return kg === null ? bodyWeightLabel : `${formatNumber(kg, locale)} kg`;
 }
 
 /** Snapshot the catalog (name, weight for the athlete's sex) together with entered reps. */

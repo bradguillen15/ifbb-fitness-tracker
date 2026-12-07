@@ -1,5 +1,6 @@
-import { CATEGORY_IDS, CATEGORY_LABELS } from "@/domain/catalog";
+import { CATEGORY_IDS } from "@/domain/catalog";
 import type { CategoryId } from "@/domain/types";
+import { useI18n } from "@/hooks/useLocale";
 
 type Value = CategoryId | "all";
 
@@ -30,18 +31,19 @@ export function CategoryPills({
   includeAll = false,
   size = "md",
   disabled = false,
-  ariaLabel = "Categoría",
+  ariaLabel,
   compact = false,
   className = "",
 }: CategoryPillsProps) {
+  const { t } = useI18n();
   const options: { id: Value; label: string }[] = [
-    ...(includeAll ? [{ id: "all" as const, label: "Todas" }] : []),
-    ...CATEGORY_IDS.map((id) => ({ id, label: CATEGORY_LABELS[id] })),
+    ...(includeAll ? [{ id: "all" as const, label: t.categories.all }] : []),
+    ...CATEGORY_IDS.map((id) => ({ id, label: t.categories[id] })),
   ];
   const sizeClass = size === "lg" ? "h-11 rounded-[22px] text-[14px]" : "h-11 rounded-[20px] text-[13px]";
 
   return (
-    <div role="group" aria-label={ariaLabel} className={`flex gap-2 ${className}`}>
+    <div role="group" aria-label={ariaLabel ?? t.categories.group} className={`flex gap-2 ${className}`}>
       {options.map((option) => {
         const on = value === option.id;
         const color = COLOR[option.id];
