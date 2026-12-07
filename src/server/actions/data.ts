@@ -52,3 +52,8 @@ export async function uploadGuestDataAction(input: unknown): Promise<GuestUpload
   const upload = uploadSchema.parse(input);
   return (await repository()).uploadGuestData(upload);
 }
+
+/** Deletes the signed-in user's account and data. The target is always the session user. */
+export async function deleteAccountAction(): Promise<void> {
+  await (await repository()).deleteAccount();
+}
