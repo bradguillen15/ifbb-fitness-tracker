@@ -32,11 +32,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // Follows the OS: browser chrome colour cannot read the in-app choice.
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F6F7F9" },
-    { media: "(prefers-color-scheme: dark)", color: "#0F1115" },
-  ],
+  // The default theme is dark and browser chrome cannot read the in-app choice, so a light
+  // choice still gets the dark address bar. A single value keeps the static layout simple.
+  themeColor: "#0F1115",
   colorScheme: "light dark",
 };
 
