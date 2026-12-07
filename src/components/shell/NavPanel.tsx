@@ -10,6 +10,7 @@ const MAIN_LINKS = [
   { href: "/", label: "Inicio" },
   { href: "/registrar", label: "Registrar sesión" },
   { href: "/historial", label: "Historial" },
+  { href: "/peso", label: "Peso corporal" },
   { href: "/perfil", label: "Perfil" },
 ] as const;
 
