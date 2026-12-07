@@ -2,10 +2,12 @@
 
 import { signIn } from "next-auth/react";
 import { useState } from "react";
+import { useI18n } from "@/hooks/useLocale";
 
-/** Presentational "Continuar con Google" button; the redirect to Google leaves the page. */
+/** Presentational "Continue with Google" button; the redirect to Google leaves the page. */
 export function GoogleButton() {
   const [pending, setPending] = useState(false);
+  const { t } = useI18n();
 
   const start = async () => {
     if (pending) return;
@@ -21,7 +23,7 @@ export function GoogleButton() {
     <>
       <div className="flex items-center gap-3 text-[12px] text-muted" aria-hidden="true">
         <span className="h-px flex-1 bg-border" />
-        o
+        {t.auth.or}
         <span className="h-px flex-1 bg-border" />
       </div>
       <button
@@ -31,7 +33,7 @@ export function GoogleButton() {
         className="pressable hover-border flex h-14 items-center justify-center gap-3 rounded-2xl border border-border bg-bg text-[16px] font-semibold text-text disabled:opacity-50"
       >
         <GoogleLogo />
-        {pending ? "Redirigiendo…" : "Continuar con Google"}
+        {pending ? t.auth.googleRedirecting : t.auth.googleContinue}
       </button>
     </>
   );

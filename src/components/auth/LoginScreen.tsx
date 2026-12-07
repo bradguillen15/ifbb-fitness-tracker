@@ -10,10 +10,12 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { TextField } from "@/components/ui/TextField";
 import { useAuth } from "@/hooks/useAuth";
+import { useI18n } from "@/hooks/useLocale";
 
 export function LoginScreen({ googleEnabled }: { googleEnabled?: boolean }) {
   const router = useRouter();
   const auth = useAuth();
+  const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export function LoginScreen({ googleEnabled }: { googleEnabled?: boolean }) {
     event.preventDefault();
     if (pending) return;
     if (!email.trim() || !password) {
-      setError("Escribe tu correo y tu contraseña.");
+      setError(t.auth.enterEmailPassword);
       return;
     }
     setPending(true);
@@ -43,13 +45,13 @@ export function LoginScreen({ googleEnabled }: { googleEnabled?: boolean }) {
         redirect: false,
       });
       if (!result || result.error) {
-        setError("Correo o contraseña incorrectos.");
+        setError(t.auth.badCredentials);
         return;
       }
-      toast.success("Sesión iniciada");
+      toast.success(t.auth.signedIn);
       router.push("/");
     } catch {
-      setError("No pudimos iniciar sesión. Revisa tu conexión e inténtalo de nuevo.");
+      setError(t.auth.signInFailed);
     } finally {
       setPending(false);
     }
@@ -57,14 +59,14 @@ export function LoginScreen({ googleEnabled }: { googleEnabled?: boolean }) {
 
   return (
     <NarrowPage>
-      <PageHeader title="Ingresar" />
+      <PageHeader title={t.auth.loginTitle} />
       <form onSubmit={submit} className={`flex flex-1 flex-col gap-4 ${FORM_CARD_CLASS} ${ready ? "" : "invisible"}`}
         aria-hidden={!ready}
         noValidate
       >
         <TextField
           id="correo-i"
-          label="Correo"
+          label={t.auth.email}
           type="email"
           inputMode="email"
           autoComplete="email"
@@ -73,7 +75,7 @@ export function LoginScreen({ googleEnabled }: { googleEnabled?: boolean }) {
         />
         <TextField
           id="clave-i"
-          label="Contraseña"
+          label={t.auth.password}
           type="password"
           autoComplete="current-password"
           value={password}
@@ -90,13 +92,13 @@ export function LoginScreen({ googleEnabled }: { googleEnabled?: boolean }) {
           disabled={pending}
           className="pressable flex h-14 items-center justify-center rounded-2xl hover-accent bg-accent text-[16px] font-bold text-bg disabled:opacity-50"
         >
-          {pending ? "Ingresando…" : "Ingresar"}
+          {pending ? t.auth.signingIn : t.auth.loginTitle}
         </button>
         {googleEnabled && <GoogleButton />}
         <p className="m-0 text-center text-[13px] text-muted">
-          ¿Aún no tienes cuenta?{" "}
+          {t.auth.noAccount}{" "}
           <Link href="/registro" className="link-accent inline-flex min-h-11 items-center font-semibold">
-            Crear cuenta
+            {t.auth.createAccount}
           </Link>
         </p>
       </form>
