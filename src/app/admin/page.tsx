@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { auth } from "@/auth";
 import { AdminScreen } from "@/components/admin/AdminScreen";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
@@ -13,6 +14,8 @@ import { AdminRepository } from "@/server/data/adminRepository";
  * route does not advertise itself.
  */
 async function AdminGate() {
+  // Per request: the answer depends on who is signed in, never on build time.
+  await connection();
   const session = await auth();
   const userId = session?.user?.id;
   if (!userId) redirect("/ingresar");
