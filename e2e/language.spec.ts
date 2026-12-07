@@ -20,7 +20,7 @@ test.describe("language", () => {
     await gotoReady(page, "/");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(nav(page, "Main menu").getByRole("link", { name: "Home" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Your progress" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "IFBB Fitness Challenge" })).toBeVisible();
     await context.close();
   });
 

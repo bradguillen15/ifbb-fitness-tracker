@@ -24,6 +24,47 @@ test.describe("desktop layout", () => {
     await expect(events).toHaveAttribute("rel", /noopener/);
   });
 
+  test("home explains how it works and invites you to log a session", async ({ page }) => {
+    await gotoReady(page, "/");
+    await expect(page.getByRole("heading", { name: "Cómo funciona" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Enlaces oficiales IFBB y calendario" })).toBeVisible();
+    const cta = page.getByRole("region", { name: "¿Listo para entrenar?" }).getByRole("link", { name: "+ Registrar sesión" });
+    await expect(cta).toHaveAttribute("href", "/registrar");
+  });
+
+  test("home shows credited Unsplash photos that load through next/image", async ({ page }) => {
+    await gotoReady(page, "/");
+    const hero = page.getByRole("img", { name: /kettlebell/ });
+    await expect(hero).toBeVisible();
+    await expect(hero).toHaveAttribute("src", /^\/_next\/image\?url=https%3A%2F%2Fimages\.unsplash\.com%2F/);
+    await expect
+      .poll(() => hero.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 20_000 })
+      .toBe(true);
+
+    const gallery = page.getByRole("region", { name: "El entrenamiento en imágenes" });
+    await gallery.scrollIntoViewIfNeeded();
+    for (const img of await gallery.getByRole("img").all()) {
+      await expect(img).toHaveAttribute("loading", "lazy");
+      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 20_000 }).toBe(true);
+    }
+
+    const credits = page.getByRole("link", { name: "Unsplash", exact: true });
+    await expect(credits).toHaveCount(4);
+    await expect(page.getByRole("link", { name: "Alonso Reyes" })).toHaveAttribute("href", "https://unsplash.com/@alonsoreyes");
+  });
+
+  test("home shows no personal stats for a signed-in user", async ({ page }) => {
+    await signIn(page, "atleta@demo.local");
+    await logSession(page, "e2e-home-no-stats");
+    await gotoReady(page, "/");
+    await expect(page.getByRole("heading", { name: "¿Qué es el IFBB Fitness Challenge?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Progreso" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Mejores marcas" })).toHaveCount(0);
+    await expect(page.getByRole("img", { name: /Gráfica de repeticiones/ })).toHaveCount(0);
+    await expect(page.getByText(/\d+ reps/)).toHaveCount(0);
+    await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toHaveCount(0);
+  });
+
   test("shows a persistent sidebar and no hamburger button", async ({ page }) => {
     await gotoReady(page, "/");
     const sidebar = page.getByRole("navigation", { name: "Menú principal" });
@@ -42,7 +83,7 @@ test.describe("desktop layout", () => {
       ["Registrar sesión", /\/registrar$/, "Registrar sesión"],
       ["Historial", /\/historial$/, "Historial"],
       ["Perfil", /\/perfil$/, "Perfil"],
-      ["Inicio", /\/$/, "Tu progreso"],
+      ["Inicio", /\/$/, "IFBB Fitness Challenge"],
     ] as const) {
       await sidebar.getByRole("link", { name, exact: true }).click();
       await expect(page).toHaveURL(url);
@@ -58,29 +99,28 @@ test.describe("desktop layout", () => {
     await expect(sidebar.getByRole("link", { name: "Ingresar" })).toBeVisible();
   });
 
-  test("signed-in user logs a session, sees it in Historial and on Home", async ({ page }) => {
+  test("signed-in user logs a session and sees the progress above it in Historial", async ({ page }) => {
     await signIn(page, "atleta@demo.local");
     const sidebar = page.getByRole("navigation", { name: "Menú principal" });
     await expect(sidebar.getByText("atleta@demo.local")).toBeVisible();
 
+    // Saving lands on Historial: progress summary first, then the session list.
     await logSession(page, "e2e-desktop-session");
-    await expect(page.getByText("66 reps").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "+ Registrar sesión" })).toBeVisible();
-
-    // Historial: the newest session starts open with its 6 stations in a grid.
-    await sidebar.getByRole("link", { name: "Historial" }).click();
     await expect(page).toHaveURL(/\/historial$/);
+    await expect(page.getByRole("heading", { name: "Progreso" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Mejores marcas" })).toBeVisible();
+    await expect(page.getByText("66 reps").first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "+ Registrar sesión" }).filter({ visible: true })).toBeVisible();
+
+    // The newest session starts open with its 6 stations in a grid.
     // Next keeps the previous route mounted but hidden, so only count visible matches.
     await expect(page.getByText("e2e-desktop-session").filter({ visible: true })).toBeVisible();
     await expect(page.getByText("66", { exact: true }).filter({ visible: true }).first()).toBeVisible();
-
-    await sidebar.getByRole("link", { name: "Inicio" }).click();
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText("66 reps").first()).toBeVisible();
   });
 
-  test("home chart fills its card and shows a tooltip on hover", async ({ page }) => {
+  test("progress chart fills its card and shows a tooltip on hover", async ({ page }) => {
     await signIn(page, "atleta@demo.local");
+    await gotoReady(page, "/historial");
     const chart = page.getByRole("img", { name: /Gráfica de repeticiones totales/ });
     await expect(chart).toBeVisible();
     const box = await chart.boundingBox();
@@ -90,7 +130,7 @@ test.describe("desktop layout", () => {
     await expect(page.locator(".chart-tip[data-visible='true']").first()).toBeVisible();
   });
 
-  test("marks competitions with a medal on the home charts", async ({ page }) => {
+  test("marks competitions with a medal on the progress charts", async ({ page }) => {
     await logSession(page, "e2e-training");
     const chart = page.getByRole("img", { name: /Gráfica de repeticiones totales/ });
     await expect(chart).toBeVisible();

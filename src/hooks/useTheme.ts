@@ -1,28 +1,20 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import {
-  parseThemePreference,
-  resolveTheme,
-  THEME_STORAGE_KEY,
-  type ResolvedTheme,
-  type ThemePreference,
-} from "@/domain/theme";
+import { parseThemePreference, THEME_STORAGE_KEY, type ThemePreference } from "@/domain/theme";
 
-const DARK_QUERY = "(prefers-color-scheme: dark)";
 const listeners = new Set<() => void>();
 
 function readPreference(): ThemePreference {
   try {
     return parseThemePreference(localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
-    return "system";
+    return "dark";
   }
 }
 
 function applyTheme() {
-  const theme = resolveTheme(readPreference(), window.matchMedia(DARK_QUERY).matches);
-  document.documentElement.setAttribute("data-theme", theme);
+  document.documentElement.setAttribute("data-theme", readPreference());
 }
 
 function notify() {
@@ -32,22 +24,11 @@ function notify() {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  const media = window.matchMedia(DARK_QUERY);
-  if (listeners.size === 1) {
-    media.addEventListener("change", notify);
-    window.addEventListener("storage", notify);
-  }
+  if (listeners.size === 1) window.addEventListener("storage", notify);
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) {
-      media.removeEventListener("change", notify);
-      window.removeEventListener("storage", notify);
-    }
+    if (listeners.size === 0) window.removeEventListener("storage", notify);
   };
-}
-
-function readResolved(): ResolvedTheme {
-  return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 }
 
 export function setThemePreference(preference: ThemePreference) {
@@ -59,9 +40,8 @@ export function setThemePreference(preference: ThemePreference) {
   notify();
 }
 
-/** The stored preference and the theme currently applied to the page. */
+/** The stored theme, which is also the one applied to the page. */
 export function useTheme() {
-  const preference = useSyncExternalStore(subscribe, readPreference, () => "system" as const);
-  const resolved = useSyncExternalStore(subscribe, readResolved, () => "dark" as const);
-  return { preference, resolved, setPreference: setThemePreference };
+  const theme = useSyncExternalStore(subscribe, readPreference, () => "dark" as const);
+  return { theme, setTheme: setThemePreference };
 }

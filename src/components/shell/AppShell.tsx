@@ -13,7 +13,7 @@ import { useTheme } from "@/hooks/useTheme";
  * becomes a persistent sidebar and the content area widens; below it the drawer is used.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { resolved } = useTheme();
+  const { theme } = useTheme();
   return (
     <AuthProvider>
       <DrawerProvider>
@@ -28,7 +28,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Drawer />
         <GuestDataPrompt />
         <Toaster
-          theme={resolved}
+          theme={theme}
           position="top-center"
           toastOptions={{
             style: {

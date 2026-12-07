@@ -18,8 +18,8 @@ export function BestMarks({
   const { t, locale } = useI18n();
   return (
       <section className="hidden flex-col gap-1 rounded-2xl border border-border bg-surface p-6 lg:flex">
-        <h2 className="font-display m-0 mb-2 text-[18px] font-bold">{t.home.bestMarks.title}</h2>
-        <p className="m-0 mb-2 text-[12px] text-muted">{t.home.bestMarks.subtitle}</p>
+        <h2 className="font-display m-0 mb-2 text-[18px] font-bold">{t.historial.progress.bestMarks.title}</h2>
+        <p className="m-0 mb-2 text-[12px] text-muted">{t.historial.progress.bestMarks.subtitle}</p>
         {CATEGORY_IDS.map((id) => (
           <div
             key={id}
@@ -34,11 +34,11 @@ export function BestMarks({
           </div>
         ))}
         <div className="flex min-h-12 items-center justify-between text-[14px]">
-          <span className="text-muted">{t.home.bestMarks.sessions}</span>
+          <span className="text-muted">{t.historial.progress.bestMarks.sessions}</span>
           <span className="tnum font-semibold">{sessionCount}</span>
         </div>
         <div className="flex min-h-12 items-center justify-between text-[14px]">
-          <span className="text-muted">{t.home.bestMarks.lastSession}</span>
+          <span className="text-muted">{t.historial.progress.bestMarks.lastSession}</span>
           <span className="tnum font-semibold">{formatDate(lastSessionDate, locale)}</span>
         </div>
       </section>

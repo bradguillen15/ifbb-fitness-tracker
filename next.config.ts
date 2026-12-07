@@ -5,6 +5,13 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
+  images: {
+    // Home photos are hotlinked from Unsplash (see src/domain/homeImages.ts). Exact host,
+    // https only, and only the `photo-*` path. The CSP has no img-src, so nothing else to open.
+    remotePatterns: [
+      { protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-*" },
+    ],
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

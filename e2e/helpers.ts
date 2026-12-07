@@ -35,7 +35,7 @@ export async function logSession(
   await page.getByLabel("Notas (opcional)").fill(notes);
   await expect(page.getByText("66 reps").first()).toBeVisible();
   await page.getByRole("button", { name: "Guardar sesión" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/historial$/);
 }
 
 export async function signIn(page: Page, email: string, password = "password") {

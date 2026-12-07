@@ -123,7 +123,7 @@ export function RegistrarScreen() {
         catalog={catalog}
         sex={profile.sex}
         initial={initial}
-        cancelHref="/"
+        cancelHref="/historial"
         onSubmit={async (values) => {
           const category = getCategory(catalog, values.categoryId);
           if (!category) throw new Error("Unknown category");
@@ -141,7 +141,7 @@ export function RegistrarScreen() {
           );
           setFormVersion((v) => v + 1);
           toast.success(t.registrar.saved);
-          router.push("/");
+          router.push("/historial");
         }}
       />
     </>
