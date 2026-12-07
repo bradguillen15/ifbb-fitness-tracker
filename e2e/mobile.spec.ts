@@ -8,9 +8,11 @@ test.beforeEach(resetRegisterRateLimit);
 
 test.describe("guest mode", () => {
   test("logs a full session and sees it on Home and Historial", async ({ page }) => {
+    // Saving a session lands on Historial, where the progress summary and the list live.
     await logSession(page, "e2e-guest-session");
 
     await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Progreso" })).toBeVisible();
     await expect(page.getByText("66 reps").first()).toBeVisible();
 
     await gotoReady(page, "/historial");
@@ -37,7 +39,7 @@ test.describe("guest mode", () => {
     await page.getByLabel("Notas (opcional)").fill("e2e-second-session");
     // Toasts sit at the top, so the first save's toast never covers this button.
     await submit.click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/historial$/);
 
     await gotoReady(page, "/historial");
     // Only the newest row starts expanded with its notes; both rows are listed.
@@ -65,6 +67,8 @@ test.describe("accounts", () => {
     await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
 
     await expect(page).toHaveURL(/\/$/);
+    await gotoReady(page, "/historial");
+    await expect(page.getByText("Aún no tienes sesiones").filter({ visible: true })).toBeVisible();
     await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toHaveCount(0);
     await openMenu(page);
     await expect(page.getByRole("navigation", { name: "Menú principal" }).getByText(`ana.${stamp}`, { exact: true })).toBeVisible();
@@ -156,6 +160,7 @@ test.describe("accounts", () => {
     await dialog.getByRole("button", { name: "Sí, eliminar" }).click();
     await expect(page.getByText("Cuenta eliminada")).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
+    await gotoReady(page, "/historial");
     await expect(page.getByText("Sin cuenta: tus datos se guardan en este navegador.")).toBeVisible();
 
     await gotoReady(page, "/ingresar");
