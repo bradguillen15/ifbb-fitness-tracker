@@ -84,6 +84,55 @@ test.describe("accounts", () => {
     await expect(page.getByText("e2e-new-account-session")).toBeVisible();
   });
 
+  test("records, edits and deletes body weights in their own section", async ({ page }) => {
+    const stamp = Date.now();
+    await gotoReady(page, "/registro");
+    await page.getByLabel("Correo").fill(`eva.${stamp}@e2e.test`);
+    await page.getByLabel("Contraseña").fill("e2e-password-1");
+    await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await gotoReady(page, "/peso");
+    await expect(page.getByText("Antes de registrar tu peso completa tu perfil")).toBeVisible();
+
+    await gotoReady(page, "/perfil");
+    await page.getByRole("button", { name: "Mujer" }).click();
+    await page.getByRole("button", { name: "Guardar perfil" }).click();
+    await expect(page.getByText("Perfil guardado")).toBeVisible();
+
+    await gotoReady(page, "/peso");
+    const add = async (date: string, kg: string) => {
+      await page.getByLabel("Fecha", { exact: true }).fill(date);
+      await page.getByLabel("Peso (kg)").fill(kg);
+      await page.getByRole("button", { name: "Añadir", exact: true }).click();
+      await expect(page.getByText("Peso guardado")).toBeVisible();
+    };
+    await add("2026-11-01", "64,5");
+    await add("2026-12-01", "63");
+
+    const list = page.getByRole("list", { name: "Registros de peso" });
+    await expect(list.getByRole("listitem")).toHaveCount(2);
+    await expect(list.getByRole("listitem").first()).toContainText("1 dic 2026");
+    await expect(list.getByRole("listitem").first()).toContainText("63 kg");
+    await expect(list.getByRole("listitem").last()).toContainText("64.5 kg");
+    await expect(page.getByRole("img", { name: /Gráfica del peso corporal\. 2 registros/ })).toBeVisible();
+
+    await list.getByRole("button", { name: "Editar el peso del 1 dic 2026" }).click();
+    await page.getByLabel("Peso en kg del 1 dic 2026").fill("62.4");
+    await page.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(list.getByRole("listitem").first()).toContainText("62.4 kg");
+
+    await gotoReady(page, "/peso");
+    await expect(page.getByRole("list", { name: "Registros de peso" }).getByRole("listitem")).toHaveCount(2);
+
+    await page
+      .getByRole("list", { name: "Registros de peso" })
+      .getByRole("button", { name: "Eliminar el peso del 1 nov 2026" })
+      .click();
+    await expect(page.getByRole("list", { name: "Registros de peso" }).getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByRole("img", { name: /Gráfica del peso corporal\. 1 registro\./ })).toBeVisible();
+  });
+
   test("saves the height in Perfil and it survives a reload", async ({ page }) => {
     const stamp = Date.now();
     await gotoReady(page, "/registro");
