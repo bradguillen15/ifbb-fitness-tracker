@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs the unit and e2e suites before every push. Enabled by `pnpm install`
+# (the `prepare` script sets core.hooksPath to .githooks).
+# Skip in an emergency with `git push --no-verify`; CD still runs e2e before deploying.
+set -e
+
+echo "pre-push: unit tests"
+pnpm test
+
+echo "pre-push: e2e tests"
+pnpm test:e2e

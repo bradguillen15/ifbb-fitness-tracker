@@ -90,6 +90,8 @@ La semilla de demostración (`db:seed`) es solo local.
 
 Primera vez con e2e: `pnpm exec playwright install chromium`. Las pruebas e2e crean `temp-e2e.db`, la migran y la siembran con hashes de coste bajo, y la borran al terminar. Nunca leen ni escriben la base en la nube.
 
+Hook `pre-push` (`.githooks/pre-push`): antes de cada `git push` corre `pnpm test` y `pnpm test:e2e`. `pnpm install` lo activa (el script `prepare` apunta `core.hooksPath` a `.githooks`). En una emergencia se salta con `git push --no-verify`; el CD igual corre los e2e antes de desplegar.
+
 ## CI/CD
 
 - **CI** (`.github/workflows/ci.yml`): lint, pruebas unitarias, build y typecheck en cada pull request.
