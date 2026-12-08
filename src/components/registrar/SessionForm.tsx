@@ -21,6 +21,9 @@ interface Row {
   id: string;
   name: string;
   weightKg: number | null;
+  /** Optional photo shown on the station card. */
+  imageUrl?: string | null;
+  imageCredit?: string | null;
 }
 
 interface SessionFormProps {
@@ -74,6 +77,10 @@ export function SessionForm({
       weightKg: exerciseWeight(e, sex),
     })) ??
       []);
+  // Snapshot rows keep the recorded name and weight; the photo always comes from the live catalog.
+  const photos = new Map(
+    catalog.categories.flatMap((c) => c.exercises).map((e) => [e.id, e] as const),
+  );
 
   const total = reps.reduce<number>((sum, r) => sum + (r ?? 0), 0);
   const missing = reps.filter((r) => r === null).length;
@@ -182,7 +189,7 @@ export function SessionForm({
           return (
             <li
               key={row.id}
-              className="flex items-center gap-2.5 rounded-[14px] border border-border bg-surface px-3 py-2.5 lg:gap-4 lg:px-5 lg:py-3.5"
+              className="flex flex-wrap items-center gap-2.5 rounded-[14px] border border-border bg-surface px-3 py-2.5 lg:gap-4 lg:px-5 lg:py-3.5"
             >
               <span className="flex size-[26px] flex-none items-center justify-center rounded-full bg-bg text-[12px] font-semibold text-muted">
                 {i + 1}
@@ -230,6 +237,22 @@ export function SessionForm({
               >
                 +
               </button>
+              {photos.get(row.id)?.imageUrl && (
+                <figure className="m-0 flex w-full flex-col gap-1">
+                  {/* Plain img: admins pick arbitrary hosts, which next/image would have to allow-list. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photos.get(row.id)?.imageUrl ?? undefined}
+                    alt={row.name}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="aspect-[16/9] w-full rounded-[10px] bg-bg object-cover"
+                  />
+                  {photos.get(row.id)?.imageCredit && (
+                    <figcaption className="text-[11px] text-muted">{photos.get(row.id)?.imageCredit}</figcaption>
+                  )}
+                </figure>
+              )}
             </li>
           );
         })}

@@ -186,6 +186,41 @@ test.describe("admin panel (RF-20 to RF-23)", () => {
     await expect(page.getByText("32 kg").first()).toBeVisible();
   });
 
+  test("an admin adds an exercise photo with credit that shows in the session form, and rejects http", async ({
+    page,
+  }) => {
+    await signIn(page, "admin@demo.local");
+    await gotoReady(page, "/admin");
+    const row = page.getByRole("listitem").filter({ hasText: "Kettlebell squat and pull" });
+    const open = () => row.getByRole("button", { name: "Editar Kettlebell squat and pull" }).click();
+
+    await open();
+    await row.getByLabel("Foto (URL https, opcional)").fill("http://example.com/kb.jpg");
+    await row.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(row.getByText("La foto debe ser una URL que empiece por https://.")).toBeVisible();
+
+    await row.getByLabel("Foto (URL https, opcional)").fill("https://example.com/kb.jpg");
+    await row.getByLabel("Crédito de la foto (opcional)").fill("Foto de Ana");
+    await row.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByText("Ejercicio actualizado")).toBeVisible();
+
+    await gotoReady(page, "/registrar");
+    const photo = page.locator('img[src="https://example.com/kb.jpg"]');
+    await expect(photo).toHaveAttribute("alt", "Kettlebell squat and pull");
+    await expect(photo).toHaveAttribute("loading", "lazy");
+    await expect(page.getByText("Foto de Ana")).toBeVisible();
+
+    // Put the seed back: no photo.
+    await gotoReady(page, "/admin");
+    await open();
+    await row.getByLabel("Foto (URL https, opcional)").fill("");
+    await row.getByLabel("Crédito de la foto (opcional)").fill("");
+    await row.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByText("Ejercicio actualizado")).toBeVisible();
+    await gotoReady(page, "/registrar");
+    await expect(page.locator("main img")).toHaveCount(0);
+  });
+
   test("the last admin cannot be revoked", async ({ page }) => {
     await signIn(page, "admin@demo.local");
     await gotoReady(page, "/admin");
