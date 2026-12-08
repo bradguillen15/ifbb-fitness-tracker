@@ -31,15 +31,18 @@ Strategy: single PR with work-unit commits (user request). RDD: off (global). Ro
 Forecast: well above 400 authored lines; the user explicitly chose a single PR.
 
 ## Tasks
-- [ ] P1 PWA: `public/sw.js` (cache static shell, `/offline` fallback for navigations), registration component, `/offline` page, `/sw.js` headers, iOS install hint, e2e.
+- [x] P1 PWA: `public/sw.js` (cache static shell, `/offline` fallback for navigations), registration component, `/offline` page, `/sw.js` headers, iOS install hint, e2e.
 - [ ] T1 Teams schema + migration (`teams`, `team_members`, `team_invites`, `team_sessions`, `sessions.team_session_id`) and server repository with membership/leader guards, unit tests.
 - [ ] T2 Teams UI: list my teams, create team, invite link/code, accept invite, remove member, transfer leadership, leave; nav entry; e2e.
 - [ ] T3 Team sessions: leader creates; member links own session (form selector + later linking); detail shows attendees with reps per station and day ranking; e2e.
 - [ ] T4 Team ranking: best session per member, filters by category and sex, tiebreak; unit tests for the ranking function; e2e.
-- [ ] F1 Exercise photos: optional `image_url` + `image_credit` on exercises, admin form fields (https only), shown in the session form; tests.
+- [x] F1 Exercise photos: optional `image_url` + `image_credit` on exercises, admin form fields (https only), shown in the session form; tests.
 
 ## Progress
-(none yet)
+- P1 done (5f091f4): `public/sw.js` (versioned cache `ifbb-static-v1`; precaches `/offline`, its `/_next/static` assets and icons; cache-first for `/_next/static` and `/icons`; network-first navigations with offline fallback; skips non-GET, cross-origin and `/api/`), `ServiceWorkerRegister` (production only, or `NEXT_PUBLIC_ENABLE_SW=1`; e2e runs `next build && next start`, so no flag needed), `/offline` page, `/sw.js` no-cache headers, iOS install hint (localStorage dismissal). Unit test for the iOS detection and e2e for headers, SW control and offline page.
+- F1 done (8ed849f, 166e10e): `image_url`/`image_credit` columns (migration 0005), https-only zod validation, repository, admin form fields, `<img>` in the session form station card. The DB catalog omits empty photo fields so it still equals the static catalog. Unit and e2e tests added.
+- Verification: lint, typecheck, test (242), build, test:e2e (46) all pass.
+- Route: delegated writer (writer trigger).
 
 ## Next step
-P1.
+T1.
