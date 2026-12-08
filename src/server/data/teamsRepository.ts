@@ -549,10 +549,11 @@ export class TeamsRepository {
   // -- ranking --------------------------------------------------------------
 
   /**
-   * Candidates for the overall ranking: every member's complete sessions, reduced to the best one
-   * per category and type (see `reduceToGroupBests`). The ranking counts all of a member's
-   * sessions, linked or not, so it needs no attendance; the type filter separates competitions
-   * from training. The tie-break reps come from the category's current tie-break exercise.
+   * Candidates for the overall ranking: the complete sessions of current members that are linked to
+   * one of THIS team's team sessions, reduced to the best one per category and type (see
+   * `reduceToGroupBests`). Unlinked personal sessions never count, so a member without a linked
+   * session does not appear; the type filter separates competitions from training. The tie-break
+   * reps come from the category's current tie-break exercise.
    */
   async getRankingCandidates(teamId: string): Promise<TeamRankingData> {
     await this.membership(teamId);
@@ -570,6 +571,7 @@ export class TeamsRepository {
         tiebreakReps: stationResults.reps,
       })
       .from(sessions)
+      .innerJoin(teamSessions, and(eq(teamSessions.id, sessions.teamSessionId), eq(teamSessions.teamId, teamId)))
       .innerJoin(teamMembers, and(eq(teamMembers.userId, sessions.userId), eq(teamMembers.teamId, teamId)))
       .innerJoin(users, eq(users.id, sessions.userId))
       .innerJoin(categories, eq(categories.id, sessions.categoryId))

@@ -25,3 +25,34 @@ export async function resetRegisterRateLimit() {
     client.close();
   }
 }
+
+/**
+ * Links every session of the given users to a team session of the team (one per date and
+ * category, created on demand), as if each member had linked their history through the UI.
+ * The ranking only counts linked sessions, and linking through the UI is covered elsewhere.
+ */
+export async function linkHistoryToTeam(teamId: string, userIds: string[]) {
+  const { createClient } = await import("@libsql/client");
+  const { randomUUID } = await import("node:crypto");
+  const client = createClient({ url: E2E_DB_URL });
+  try {
+    const marks = userIds.map(() => "?").join(", ");
+    const found = await client.execute({
+      sql: `SELECT DISTINCT date, category_id FROM sessions WHERE user_id IN (${marks})`,
+      args: userIds,
+    });
+    for (const row of found.rows) {
+      const id = randomUUID();
+      await client.execute({
+        sql: "INSERT INTO team_sessions (id, team_id, date, category_id) VALUES (?, ?, ?, ?)",
+        args: [id, teamId, String(row.date), String(row.category_id)],
+      });
+      await client.execute({
+        sql: `UPDATE sessions SET team_session_id = ? WHERE date = ? AND category_id = ? AND user_id IN (${marks})`,
+        args: [id, String(row.date), String(row.category_id), ...userIds],
+      });
+    }
+  } finally {
+    client.close();
+  }
+}

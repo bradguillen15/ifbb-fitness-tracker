@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { resetRegisterRateLimit } from "./db";
+import { linkHistoryToTeam, resetRegisterRateLimit } from "./db";
 import { gotoReady, logSession, newUserPage, signIn } from "./helpers";
 
 test.beforeEach(resetRegisterRateLimit);
@@ -205,7 +205,7 @@ test.describe("teams", () => {
     }
   });
 
-  test("the team ranking uses each member's best session and filters by category, sex and type", async ({
+  test("the team ranking uses each member's best linked session and filters by category, sex and type", async ({
     page,
     browser,
     baseURL,
@@ -218,7 +218,12 @@ test.describe("teams", () => {
       await acceptInvite(member.page, link);
       await gotoReady(page, `/equipos/${teamId}`);
 
+      // Nobody has linked a session yet: the seeded personal history alone does not count.
       const ranking = page.getByRole("region", { name: "Ranking del equipo" });
+      await expect(ranking.getByRole("status")).toHaveText("Nadie tiene sesiones completas vinculadas con estos filtros.");
+      await linkHistoryToTeam(teamId, ["demo-atleta", "demo-atleta2"]);
+      await gotoReady(page, `/equipos/${teamId}`);
+
       const items = ranking.getByRole("list", { name: "Ranking del equipo" }).locator(":scope > li");
       const filter = (group: string, option: string) =>
         ranking.getByRole("group", { name: group }).getByRole("button", { name: option, exact: true }).click();
@@ -247,7 +252,7 @@ test.describe("teams", () => {
 
       await ranking.getByRole("group", { name: "Tipo de sesión" }).getByRole("button", { name: "Competencia" }).click();
       await expect(items).toHaveCount(0);
-      await expect(ranking.getByRole("status")).toHaveText("Nadie tiene sesiones completas con estos filtros.");
+      await expect(ranking.getByRole("status")).toHaveText("Nadie tiene sesiones completas vinculadas con estos filtros.");
 
       // The member sees the same ranking; a team labelled Oro and women opens with those filters.
       await gotoReady(member.page, `/equipos/${teamId}`);

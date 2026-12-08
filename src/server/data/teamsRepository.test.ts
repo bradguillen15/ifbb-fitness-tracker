@@ -313,26 +313,46 @@ describe("TeamsRepository", () => {
   });
 
   describe("ranking candidates", () => {
-    it("covers every member's complete sessions, ignores outsiders, and carries the tie-break reps", async () => {
+    it("counts only sessions linked to this team's sessions, with the tie-break reps", async () => {
       const id = await teamWithMember("Ranking");
+      const tsId = await teamSession(id, "2026-12-05");
+      const incompleteTs = await teamSession(id, "2026-12-07");
       await saveSession(MEMBER, "rk-1", "2026-12-04", "bronce", 150);
       await saveSession(MEMBER, "rk-2", "2026-12-05", "bronce", 250);
-      await saveSession(OUTSIDER, "rk-out", "2026-12-04", "bronce", 300);
+      await saveSession(MEMBER, "rk-3", "2026-12-05", "bronce", 400);
+      await saveSession(LEADER, "rk-leader", "2026-12-04", "bronce", 300);
+      await saveSession(OUTSIDER, "rk-out", "2026-12-05", "bronce", 500);
       await new DbRepository(temp.db, MEMBER).upsertSession(
-        makeSession("rk-inc", "2026-12-06", "bronce", [50, 50, 50, 50, 50, null]),
+        makeSession("rk-inc", "2026-12-07", "bronce", [50, 50, 50, 50, 50, null]),
       );
+      await repo(MEMBER).linkSession("rk-2", tsId);
+      await repo(MEMBER).linkSession("rk-inc", incompleteTs);
+
       const { candidates } = await repo(LEADER).getRankingCandidates(id);
-      const mine = candidates.filter((c) => c.userId === MEMBER && c.categoryId === "bronce" && c.type === "training");
-      expect(mine.map((c) => c.sessionId)).toEqual(["rk-2"]);
-      expect(candidates.some((c) => c.userId === OUTSIDER)).toBe(false);
+      // Unlinked sessions (rk-1, rk-3, the leader's own) never count; the incomplete one is dropped.
+      expect(candidates.map((c) => c.sessionId)).toEqual(["rk-2"]);
+      expect(candidates.some((c) => c.userId === LEADER)).toBe(false);
       expect(candidates.every((c) => c.complete)).toBe(true);
       // repsFor(250) puts 41 reps on every station but the first; the tie-break is the last station.
-      expect(mine[0].tiebreakReps).toBe(41);
+      expect(candidates[0].tiebreakReps).toBe(41);
+    });
+
+    it("ignores sessions linked to another team's sessions", async () => {
+      const id = await teamWithMember("RankMine");
+      const other = await teamWithMember("RankOther");
+      const otherTs = await teamSession(other, "2026-12-06");
+      await saveSession(MEMBER, "ro-1", "2026-12-06", "bronce", 120);
+      await repo(MEMBER).linkSession("ro-1", otherTs);
+      expect((await repo(LEADER).getRankingCandidates(id)).candidates).toEqual([]);
+      expect((await repo(LEADER).getRankingCandidates(other)).candidates.map((c) => c.sessionId)).toEqual(["ro-1"]);
     });
 
     it("stops counting a member who left", async () => {
       const id = await teamWithMember("RankLeave");
+      const tsId = await teamSession(id, "2026-12-04");
       await saveSession(MEMBER, "rl-1", "2026-12-04", "bronce", 100);
+      await repo(MEMBER).linkSession("rl-1", tsId);
+      expect((await repo(LEADER).getRankingCandidates(id)).candidates).toHaveLength(1);
       await repo(MEMBER).leaveTeam(id);
       const { candidates } = await repo(LEADER).getRankingCandidates(id);
       expect(candidates.some((c) => c.userId === MEMBER)).toBe(false);
