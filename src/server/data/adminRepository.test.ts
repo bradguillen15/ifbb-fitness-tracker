@@ -86,6 +86,21 @@ describe("AdminRepository", () => {
       await admin.updateExercise({ id: "oro-2", name: "Kettlebell squat and pull", weightMaleKg: 32, weightFemaleKg: 24 });
     });
 
+    it("stores the photo url and credit, and clears them when omitted", async () => {
+      const exercise = { id: "oro-2", name: "Kettlebell squat and pull", weightMaleKg: 32, weightFemaleKg: 24 };
+      await admin.updateExercise({ ...exercise, imageUrl: "https://example.com/kb.jpg", imageCredit: "Photo by Ana" });
+      let oro = (await loadCatalog(temp.db)).categories.find((c) => c.id === "oro")!;
+      expect(oro.exercises[1]).toMatchObject({ imageUrl: "https://example.com/kb.jpg", imageCredit: "Photo by Ana" });
+      expect(oro.exercises[0].imageUrl).toBeUndefined();
+
+      await admin.updateExercise(exercise);
+      oro = (await loadCatalog(temp.db)).categories.find((c) => c.id === "oro")!;
+      expect(oro.exercises[1].imageUrl).toBeUndefined();
+      expect(oro.exercises[1].imageCredit).toBeUndefined();
+      const [row] = await temp.db.select().from(exercises).where(eq(exercises.id, "oro-2"));
+      expect([row.imageUrl, row.imageCredit]).toEqual([null, null]);
+    });
+
     it("refuses an unknown exercise", async () => {
       await expect(
         admin.updateExercise({ id: "nope", name: "x", weightMaleKg: null, weightFemaleKg: null }),

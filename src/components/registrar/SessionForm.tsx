@@ -6,6 +6,7 @@ import { CategoryPills } from "@/components/ui/CategoryPills";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { exerciseWeight, formatWeight, getCategory } from "@/domain/catalog";
 import { MAX_REPS } from "@/domain/limits";
+import { useLinkableTeamSessions } from "@/hooks/useLinkableTeamSessions";
 import { useI18n } from "@/hooks/useLocale";
 import { STATION_COUNT, type Catalog, type CategoryId, type Sex, type SessionType } from "@/domain/types";
 
@@ -15,12 +16,17 @@ export interface SessionFormValues {
   categoryId: CategoryId;
   reps: (number | null)[];
   notes: string;
+  /** Team session to link the new session to (signed-in users with a matching team session). */
+  teamSessionId?: string;
 }
 
 interface Row {
   id: string;
   name: string;
   weightKg: number | null;
+  /** Optional photo shown on the station card. */
+  imageUrl?: string | null;
+  imageCredit?: string | null;
 }
 
 interface SessionFormProps {
@@ -31,6 +37,8 @@ interface SessionFormProps {
   /** Edit mode shows the exercises and weights snapshotted when the session was created. */
   snapshotRows?: Row[];
   cancelHref: string;
+  /** Offer the team session selector (signed-in users registering a new session). */
+  teamLinking?: boolean;
   onSubmit: (values: SessionFormValues) => Promise<void>;
 }
 
@@ -50,6 +58,7 @@ export function SessionForm({
   initial,
   snapshotRows,
   cancelHref,
+  teamLinking = false,
   onSubmit,
 }: SessionFormProps) {
   const { t, locale } = useI18n();
@@ -58,12 +67,17 @@ export function SessionForm({
   const [categoryId, setCategoryId] = useState<CategoryId>(initial.categoryId);
   const [reps, setReps] = useState<(number | null)[]>(initial.reps);
   const [notes, setNotes] = useState(initial.notes);
+  const [pickedTeamSession, setPickedTeamSession] = useState("");
   const [pendingCategory, setPendingCategory] = useState<CategoryId | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const notesRef = useRef<HTMLTextAreaElement>(null);
+
+  const teamOptions = useLinkableTeamSessions(teamLinking && mode === "create", date, categoryId);
+  // A pick that no longer matches the date or category falls back to "do not link".
+  const teamSessionId = teamOptions.some((o) => o.id === pickedTeamSession) ? pickedTeamSession : "";
 
   const category = getCategory(catalog, categoryId);
   const rows: Row[] =
@@ -74,6 +88,10 @@ export function SessionForm({
       weightKg: exerciseWeight(e, sex),
     })) ??
       []);
+  // Snapshot rows keep the recorded name and weight; the photo always comes from the live catalog.
+  const photos = new Map(
+    catalog.categories.flatMap((c) => c.exercises).map((e) => [e.id, e] as const),
+  );
 
   const total = reps.reduce<number>((sum, r) => sum + (r ?? 0), 0);
   const missing = reps.filter((r) => r === null).length;
@@ -115,7 +133,7 @@ export function SessionForm({
     setError(null);
     setSaving(true);
     try {
-      await onSubmit({ date, type, categoryId, reps, notes });
+      await onSubmit({ date, type, categoryId, reps, notes, ...(teamSessionId ? { teamSessionId } : {}) });
     } catch {
       setError(t.registrar.errorSave);
       setSaving(false);
@@ -174,6 +192,27 @@ export function SessionForm({
             : t.registrar.weightsFor(sex === "male" ? t.sex.maleLower : t.sex.femaleLower)}
         </span>
       </div>
+
+      {teamOptions.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="equipo-r" className="text-[12px] text-muted">
+            {t.teams.formLink}
+          </label>
+          <select
+            id="equipo-r"
+            value={teamSessionId}
+            onChange={(e) => setPickedTeamSession(e.target.value)}
+            className={fieldClass}
+          >
+            <option value="">{t.teams.formLinkNone}</option>
+            {teamOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {t.teams.formLinkOption(option.teamName, option.name)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       </div>
 
       <ul className="m-0 flex list-none flex-col gap-2 p-0 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:gap-3">
@@ -182,7 +221,7 @@ export function SessionForm({
           return (
             <li
               key={row.id}
-              className="flex items-center gap-2.5 rounded-[14px] border border-border bg-surface px-3 py-2.5 lg:gap-4 lg:px-5 lg:py-3.5"
+              className="flex flex-wrap items-center gap-2.5 rounded-[14px] border border-border bg-surface px-3 py-2.5 lg:gap-4 lg:px-5 lg:py-3.5"
             >
               <span className="flex size-[26px] flex-none items-center justify-center rounded-full bg-bg text-[12px] font-semibold text-muted">
                 {i + 1}
@@ -230,6 +269,22 @@ export function SessionForm({
               >
                 +
               </button>
+              {photos.get(row.id)?.imageUrl && (
+                <figure className="m-0 flex w-full flex-col gap-1">
+                  {/* Plain img: admins pick arbitrary hosts, which next/image would have to allow-list. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photos.get(row.id)?.imageUrl ?? undefined}
+                    alt={row.name}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="aspect-[16/9] w-full rounded-[10px] bg-bg object-cover"
+                  />
+                  {photos.get(row.id)?.imageCredit && (
+                    <figcaption className="text-[11px] text-muted">{photos.get(row.id)?.imageCredit}</figcaption>
+                  )}
+                </figure>
+              )}
             </li>
           );
         })}

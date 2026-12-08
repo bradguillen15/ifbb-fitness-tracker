@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 
 /**
  * Navigates and waits for hydration: the session fetch only fires from an effect,
@@ -49,4 +49,16 @@ export async function signIn(page: Page, email: string, password = "password") {
 export async function openMenu(page: Page) {
   await page.getByRole("button", { name: "Abrir menú" }).click();
   await expect(page.getByRole("navigation", { name: "Menú principal" })).toBeVisible();
+}
+
+/** A second signed-in browser context, to act as another user at the same time. */
+export async function newUserPage(
+  browser: Browser,
+  baseURL: string | undefined,
+  email: string,
+): Promise<{ page: Page; close: () => Promise<void> }> {
+  const context = await browser.newContext({ baseURL, locale: "es-ES", viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  await signIn(page, email);
+  return { page, close: () => context.close() };
 }

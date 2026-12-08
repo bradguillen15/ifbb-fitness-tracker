@@ -72,7 +72,13 @@ export class AdminRepository {
     await this.guard();
     const result = await this.db
       .update(exercises)
-      .set({ name: input.name, weightMaleKg: input.weightMaleKg, weightFemaleKg: input.weightFemaleKg })
+      .set({
+        name: input.name,
+        weightMaleKg: input.weightMaleKg,
+        weightFemaleKg: input.weightFemaleKg,
+        imageUrl: input.imageUrl ?? null,
+        imageCredit: input.imageCredit ?? null,
+      })
       .where(and(eq(exercises.id, input.id), eq(exercises.active, true)));
     if (result.rowsAffected === 0) throw new NotFoundError("Exercise");
   }
@@ -107,6 +113,8 @@ export class AdminRepository {
         name: input.name,
         weightMaleKg: input.weightMaleKg,
         weightFemaleKg: input.weightFemaleKg,
+        imageUrl: input.imageUrl ?? null,
+        imageCredit: input.imageCredit ?? null,
         active: true,
       }),
       this.db

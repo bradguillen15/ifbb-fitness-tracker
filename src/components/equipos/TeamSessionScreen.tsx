@@ -1,0 +1,173 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { PageHeader } from "@/components/shell/PageHeader";
+import { formatDate } from "@/domain/dates";
+import { useI18n } from "@/hooks/useLocale";
+import { linkSessionAction, unlinkSessionAction } from "@/server/actions/teams";
+import type { Attendee, TeamSessionDetail } from "@/server/data/teamsRepository";
+import { usePerform } from "./usePerform";
+
+interface TeamSessionScreenProps {
+  teamName: string;
+  detail: TeamSessionDetail;
+  currentUserId: string;
+}
+
+/** One team session: everyone who linked a session (former members flagged), reps per station and the ranking of the day. */
+export function TeamSessionScreen({ teamName, detail, currentUserId }: TeamSessionScreenProps) {
+  const { t, locale } = useI18n();
+  const { teamSession, ranked, unranked } = detail;
+  const title = teamSession.name ?? t.teams.sessionLabel(t.categories[teamSession.categoryId], formatDate(teamSession.date, locale));
+
+  return (
+    <>
+      <Link
+        href={`/equipos/${teamSession.teamId}`}
+        className="link-accent inline-flex min-h-11 items-center self-start text-[13px] font-semibold"
+      >
+        ← {teamName}
+      </Link>
+      <PageHeader title={title} />
+      <p className="m-0 text-[13px] text-muted">
+        {t.categories[teamSession.categoryId]} · {formatDate(teamSession.date, locale)}
+      </p>
+      <div className="grid gap-4 lg:grid-cols-[1fr_360px] lg:items-start lg:gap-6">
+        <section aria-label={t.teams.dayRanking} className="flex flex-col gap-3">
+          <h2 className="font-display m-0 text-[18px] font-bold">{t.teams.dayRanking}</h2>
+          <p className="m-0 text-[12px] text-muted">{t.teams.attendeesOnly}</p>
+          {ranked.length === 0 && unranked.length === 0 && (
+            <p className="m-0 text-[14px] text-muted">{t.teams.noAttendees}</p>
+          )}
+          {ranked.length > 0 && (
+            <ol aria-label={t.teams.dayRanking} className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
+              {ranked.map((entry) => (
+                <AttendeeCard key={entry.sessionId} attendee={entry} rank={entry.rank} isYou={entry.userId === currentUserId} />
+              ))}
+            </ol>
+          )}
+          {unranked.length > 0 && (
+            <>
+              <h3 className="font-display m-0 mt-2 text-[14px] font-bold text-muted">{t.teams.incompleteTitle}</h3>
+              <ul className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
+                {unranked.map((entry) => (
+                  <AttendeeCard key={entry.sessionId} attendee={entry} rank={null} isYou={entry.userId === currentUserId} />
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+        <LinkMySession detail={detail} />
+      </div>
+    </>
+  );
+}
+
+function AttendeeCard({ attendee, rank, isYou }: { attendee: Attendee; rank: number | null; isYou: boolean }) {
+  const { t } = useI18n();
+  return (
+    <li className="flex flex-col gap-2 rounded-[14px] border border-border bg-surface p-3.5">
+      <div className="flex items-center gap-3">
+        <span className="flex size-[30px] flex-none items-center justify-center rounded-full bg-bg text-[13px] font-bold">
+          {rank ?? "–"}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+          {attendee.name}
+          {isYou ? t.teams.you : ""}
+          {attendee.former && <span className="ml-1.5 text-[12px] font-normal text-muted">{t.teams.formerMember}</span>}
+        </span>
+        <span className="font-display tnum text-[20px] font-bold">{t.common.reps(attendee.totalReps)}</span>
+      </div>
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px]">
+        {attendee.results.map((result, index) => (
+          <li key={result.exerciseId} className="flex justify-between gap-3">
+            <span className="min-w-0 truncate text-muted">
+              {index + 1}. {result.name}
+            </span>
+            <span className="tnum font-semibold">{t.teams.stationReps(result.reps)}</span>
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+/** Later linking: pick one of my own sessions with the same date and category, or unlink the current one. */
+function LinkMySession({ detail }: { detail: TeamSessionDetail }) {
+  const { t } = useI18n();
+  const { perform, busy } = usePerform();
+  const candidates = detail.myCandidates;
+  const linked = candidates.find((c) => c.linked);
+  const [picked, setPicked] = useState("");
+  const selected = candidates.some((c) => c.id === picked) ? picked : (candidates.find((c) => !c.linked)?.id ?? "");
+  const kind = (type: "training" | "competition") => (type === "training" ? t.registrar.training : t.registrar.competition);
+
+  return (
+    <section aria-label={t.teams.linkTitle} className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+      <h2 className="font-display m-0 text-[18px] font-bold">{t.teams.linkTitle}</h2>
+      {linked && (
+        <>
+          <p className="m-0 text-[14px]">{t.teams.linkedMine}</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void perform(() => unlinkSessionAction({ sessionId: linked.id }), t.teams.unlinked)}
+            className="pressable hover-border h-11 rounded-[10px] border border-border px-3 text-[13px] font-semibold text-negative disabled:opacity-40"
+          >
+            {t.teams.unlink}
+          </button>
+        </>
+      )}
+      {candidates.length === 0 ? (
+        <>
+          <p className="m-0 text-[14px] text-muted">{t.teams.linkNone}</p>
+          <Link
+            href="/registrar"
+            className="pressable hover-border flex h-11 items-center justify-center rounded-[10px] border border-border text-[13px] font-semibold text-text no-underline"
+          >
+            {t.teams.registerCta}
+          </Link>
+        </>
+      ) : (
+        candidates.some((c) => !c.linked) && (
+          <>
+            <p className="m-0 text-[12px] text-muted">{t.teams.linkIntro}</p>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="equipo-vincular" className="text-[12px] text-muted">
+                {t.teams.linkSelect}
+              </label>
+              <select
+                id="equipo-vincular"
+                value={selected}
+                onChange={(e) => setPicked(e.target.value)}
+                className="h-11 rounded-[10px] border border-border bg-bg px-2.5 text-[14px] text-text font-[inherit]"
+              >
+                {candidates
+                  .filter((c) => !c.linked)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {t.teams.linkOption(c.totalReps, kind(c.type), c.notes)}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              disabled={busy || !selected}
+              onClick={() =>
+                void perform(
+                  () => linkSessionAction({ sessionId: selected, teamSessionId: detail.teamSession.id }),
+                  t.teams.linked,
+                )
+              }
+              className="pressable hover-accent flex h-12 items-center justify-center rounded-xl bg-accent font-bold text-bg disabled:opacity-60"
+            >
+              {t.teams.link}
+            </button>
+          </>
+        )
+      )}
+    </section>
+  );
+}

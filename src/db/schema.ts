@@ -38,6 +38,10 @@ export const exercises = sqliteTable(
     /** Null means body weight. */
     weightMaleKg: real("weight_male_kg"),
     weightFemaleKg: real("weight_female_kg"),
+    /** Optional https photo of the exercise, chosen by an admin. */
+    imageUrl: text("image_url"),
+    /** Attribution shown under the photo. */
+    imageCredit: text("image_credit"),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
   },
   (t) => [uniqueIndex("exercises_category_order_idx").on(t.categoryId, t.sortOrder)],
@@ -62,6 +66,83 @@ export const users = sqliteTable("users", {
   heightCm: real("height_cm"),
   createdAt: createdAt(),
 });
+
+export const teams = sqliteTable("teams", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  /** Optional label, also the default category filter of the team ranking. */
+  categoryId: text("category_id").references(() => categories.id),
+  /** Label and default ranking filter; it never restricts who can join. */
+  sex: text("sex", { enum: ["male", "female", "mixed"] })
+    .notNull()
+    .default("mixed"),
+  createdAt: createdAt(),
+});
+
+export const teamMembers = sqliteTable(
+  "team_members",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["leader", "member"] }).notNull(),
+    joinedAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
+);
+
+/**
+ * In-app invitations: the leader invites an existing account by email and the invitee answers
+ * from their own teams page. One row per team and invited user; inviting again after a decline,
+ * a cancellation or a departure reopens the same row as pending. Invitations never expire.
+ */
+export const teamInvitations = sqliteTable(
+  "team_invitations",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** The invited account. */
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    invitedBy: text("invited_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["pending", "accepted", "declined", "cancelled"] })
+      .notNull()
+      .default("pending"),
+    createdAt: createdAt(),
+    /** Set when the invitee answers or the leader cancels. */
+    respondedAt: integer("responded_at", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.teamId, t.userId] }),
+    index("team_invitations_user_status_idx").on(t.userId, t.status),
+  ],
+);
+
+/** A gathering of the team (no reps of its own): members link their own sessions to it. */
+export const teamSessions = sqliteTable(
+  "team_sessions",
+  {
+    id: text("id").primaryKey(),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    /** ISO date, YYYY-MM-DD. */
+    date: text("date").notNull(),
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => categories.id),
+    name: text("name"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("team_sessions_team_date_idx").on(t.teamId, t.date)],
+);
 
 export const weightEntries = sqliteTable(
   "weight_entries",
@@ -96,9 +177,11 @@ export const sessions = sqliteTable(
     totalReps: integer("total_reps").notNull(),
     complete: integer("complete", { mode: "boolean" }).notNull(),
     notes: text("notes").notNull().default(""),
+    /** Team session this one is linked to; cleared when that team session goes away. */
+    teamSessionId: text("team_session_id").references(() => teamSessions.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("sessions_user_date_idx").on(t.userId, t.date)],
+  (t) => [index("sessions_user_date_idx").on(t.userId, t.date), index("sessions_team_session_idx").on(t.teamSessionId)],
 );
 
 export const stationResults = sqliteTable(

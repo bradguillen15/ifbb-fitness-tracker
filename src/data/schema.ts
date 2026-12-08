@@ -62,6 +62,8 @@ export const catalogSchema = z.object({
             name: z.string(),
             weightMaleKg: z.number().nullable(),
             weightFemaleKg: z.number().nullable(),
+            imageUrl: z.string().nullish(),
+            imageCredit: z.string().nullish(),
           }),
         )
         .length(STATION_COUNT),

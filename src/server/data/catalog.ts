@@ -33,6 +33,9 @@ export async function loadCatalog(db: Db): Promise<Catalog> {
             name: e.name,
             weightMaleKg: e.weightMaleKg,
             weightFemaleKg: e.weightFemaleKg,
+            // Omitted when empty so the payload matches the static catalog.
+            ...(e.imageUrl ? { imageUrl: e.imageUrl } : {}),
+            ...(e.imageUrl && e.imageCredit ? { imageCredit: e.imageCredit } : {}),
           })),
       })),
   };

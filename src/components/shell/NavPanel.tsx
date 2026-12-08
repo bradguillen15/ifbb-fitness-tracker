@@ -8,17 +8,24 @@ import { LanguageToggle } from "@/components/i18n/LanguageToggle";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/hooks/useLocale";
+import { usePendingInvitationCount } from "@/hooks/usePendingInvitations";
 
 const MAIN_LINKS = [
   { href: "/", label: "home" },
   { href: "/registrar", label: "register" },
   { href: "/historial", label: "history" },
   { href: "/peso", label: "bodyWeight" },
+  { href: "/equipos", label: "teams" },
   { href: "/perfil", label: "profile" },
 ] as const;
 
 /** Shown to admins only; the page itself checks the role again on the server. */
 const ADMIN_LINK = { href: "/admin", label: "admin" } as const;
+
+/** A link is current on its own page and below it (a team page keeps "Equipos" highlighted). */
+function isActive(pathname: string, href: string): boolean {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
 
 interface NavPanelProps {
   /** Called after a link or account action is used (the drawer closes itself). */
@@ -33,6 +40,7 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
   const router = useRouter();
   const auth = useAuth();
   const { t } = useI18n();
+  const pendingInvitations = usePendingInvitationCount(auth.status === "user" ? auth.user.id : undefined);
 
   const links = auth.status === "user" && auth.user.role === "admin" ? [...MAIN_LINKS, ADMIN_LINK] : MAIN_LINKS;
 
@@ -57,13 +65,24 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
         <Link
           key={link.href}
           href={link.href}
-          aria-current={pathname === link.href ? "page" : undefined}
+          aria-current={isActive(pathname, link.href) ? "page" : undefined}
           className={`pressable hover-surface flex min-h-12 items-center rounded-[10px] px-3 text-text no-underline ${
-            pathname === link.href ? "bg-border font-semibold" : ""
+            isActive(pathname, link.href) ? "bg-border font-semibold" : ""
           }`}
           onClick={onNavigate}
         >
           {t.nav[link.label]}
+          {link.href === "/equipos" && pendingInvitations > 0 && (
+            <>
+              <span
+                aria-hidden="true"
+                className="tnum ml-auto flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-1.5 text-[12px] font-bold text-bg"
+              >
+                {pendingInvitations}
+              </span>
+              <span className="sr-only">{t.nav.pendingInvitations(pendingInvitations)}</span>
+            </>
+          )}
         </Link>
       ))}
       <div className="flex-1" />

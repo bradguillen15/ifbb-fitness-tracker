@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
-import { exercises, rateLimits, sessions, stationResults, users, weightEntries } from "@/db/schema";
+import { exercises, rateLimits, sessions, stationResults, teamSessions, users, weightEntries } from "@/db/schema";
 import type { Repository } from "@/data/repository";
 import { normalizeSession } from "@/domain/session";
+import { accountDeletionTeamStatements } from "./teamAccount";
 import {
   EMPTY_APP_DATA,
   type AppData,
@@ -227,11 +228,14 @@ export class DbRepository implements Repository {
     if (!user) throw new NotFoundError("User");
 
     const ownSessionIds = this.db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, this.userId));
+    const teamStatements = await accountDeletionTeamStatements(this.db, this.userId);
     await runBatch(this.db, [
+      ...teamStatements,
       this.db.delete(stationResults).where(inArray(stationResults.sessionId, ownSessionIds)),
       this.db.delete(sessions).where(eq(sessions.userId, this.userId)),
       this.db.delete(weightEntries).where(eq(weightEntries.userId, this.userId)),
       this.db.delete(rateLimits).where(eq(rateLimits.key, `signin:email:${user.email}`)),
+      this.db.delete(rateLimits).where(eq(rateLimits.key, `invite:leader:${this.userId}`)),
       this.db.delete(users).where(eq(users.id, this.userId)),
     ]);
   }
@@ -304,6 +308,17 @@ export class DbRepository implements Repository {
           }),
     ];
     if (mode === "upsert") {
+      // An edit that moves the session off its team session's date or category unlinks it.
+      const mismatched = this.db
+        .select({ id: teamSessions.id })
+        .from(teamSessions)
+        .where(or(ne(teamSessions.date, row.date), ne(teamSessions.categoryId, row.categoryId)));
+      statements.push(
+        this.db
+          .update(sessions)
+          .set({ teamSessionId: null })
+          .where(and(eq(sessions.id, session.id), eq(sessions.userId, this.userId), inArray(sessions.teamSessionId, mismatched))),
+      );
       statements.push(
         this.db.delete(stationResults).where(inArray(stationResults.sessionId, this.ownedSessionId(session.id))),
       );
