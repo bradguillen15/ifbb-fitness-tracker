@@ -14,11 +14,17 @@ const MAIN_LINKS = [
   { href: "/registrar", label: "register" },
   { href: "/historial", label: "history" },
   { href: "/peso", label: "bodyWeight" },
+  { href: "/equipos", label: "teams" },
   { href: "/perfil", label: "profile" },
 ] as const;
 
 /** Shown to admins only; the page itself checks the role again on the server. */
 const ADMIN_LINK = { href: "/admin", label: "admin" } as const;
+
+/** A link is current on its own page and below it (a team page keeps "Equipos" highlighted). */
+function isActive(pathname: string, href: string): boolean {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
 
 interface NavPanelProps {
   /** Called after a link or account action is used (the drawer closes itself). */
@@ -57,9 +63,9 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
         <Link
           key={link.href}
           href={link.href}
-          aria-current={pathname === link.href ? "page" : undefined}
+          aria-current={isActive(pathname, link.href) ? "page" : undefined}
           className={`pressable hover-surface flex min-h-12 items-center rounded-[10px] px-3 text-text no-underline ${
-            pathname === link.href ? "bg-border font-semibold" : ""
+            isActive(pathname, link.href) ? "bg-border font-semibold" : ""
           }`}
           onClick={onNavigate}
         >

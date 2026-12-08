@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { GuestDataPrompt } from "@/components/auth/GuestDataPrompt";
@@ -18,14 +19,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <AuthProvider>
       <DrawerProvider>
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-[272px] lg:block">
-          <NavPanel className="h-full" />
+          {/* usePathname() is request data on dynamic routes (/equipos/[id]): the menu streams in. */}
+          <Suspense fallback={<div className="h-full border-r border-border bg-surface-menu" />}>
+            <NavPanel className="h-full" />
+          </Suspense>
         </aside>
         <main className="lg:pl-[272px]">
           <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col gap-4 px-5 py-6 md:max-w-[640px] lg:max-w-[1184px] lg:gap-6 lg:px-8 lg:py-8">
             {children}
           </div>
         </main>
-        <Drawer />
+        <Suspense fallback={null}>
+          <Drawer />
+        </Suspense>
         <GuestDataPrompt />
         <Toaster
           theme={theme}
