@@ -92,6 +92,15 @@ export interface RankingFilters {
 
 export const DEFAULT_RANKING_FILTERS: RankingFilters = { categoryId: "all", sex: "all", type: "all" };
 
+/** The ranking opens filtered by the team's own labels: its category and sex, when it has them. */
+export function defaultRankingFilters(team: { categoryId: CategoryId | null; sex: TeamSex }): RankingFilters {
+  return {
+    categoryId: team.categoryId ?? "all",
+    sex: team.sex === "mixed" ? "all" : team.sex,
+    type: "all",
+  };
+}
+
 /**
  * Overall team ranking. Incomplete sessions never count. Each member contributes only their
  * best session among those that pass the filters, then members are ranked. A sex filter drops

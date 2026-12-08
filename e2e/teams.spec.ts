@@ -204,4 +204,73 @@ test.describe("teams", () => {
       await outsider.close();
     }
   });
+
+  test("the team ranking uses each member's best session and filters by category, sex and type", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await signIn(page, LEADER);
+    const teamId = await createTeam(page, "Equipo e2e ranking");
+    const link = await createInviteLink(page);
+    const member = await twoUsers(browser, baseURL);
+    try {
+      await acceptInvite(member.page, link);
+      await gotoReady(page, `/equipos/${teamId}`);
+
+      const ranking = page.getByRole("region", { name: "Ranking del equipo" });
+      const items = ranking.getByRole("list", { name: "Ranking del equipo" }).locator(":scope > li");
+      const filter = (group: string, option: string) =>
+        ranking.getByRole("group", { name: group }).getByRole("button", { name: option, exact: true }).click();
+
+      // Seeded history: Atleta Demo peaks at 213 (Bronce) and 186 (Plata), Atleta Dos at 139 (Bronce).
+      await expect(items).toHaveCount(2);
+      await expect(items.nth(0)).toContainText("Atleta Demo");
+      await expect(items.nth(0)).toContainText("213 reps");
+      await expect(items.nth(1)).toContainText("Atleta Dos");
+      await expect(items.nth(1)).toContainText("139 reps");
+
+      await filter("Categoría", "Plata");
+      await expect(items).toHaveCount(1);
+      await expect(items.first()).toContainText("Atleta Demo");
+      await expect(items.first()).toContainText("186 reps");
+
+      await filter("Categoría", "Bronce");
+      await expect(items).toHaveCount(2);
+
+      await ranking.getByRole("group", { name: "Sexo" }).getByRole("button", { name: "Mujer" }).click();
+      await expect(items).toHaveCount(1);
+      await expect(items.first()).toContainText("Atleta Dos");
+      await ranking.getByRole("group", { name: "Sexo" }).getByRole("button", { name: "Hombre" }).click();
+      await expect(items).toHaveCount(1);
+      await expect(items.first()).toContainText("Atleta Demo");
+
+      await ranking.getByRole("group", { name: "Tipo de sesión" }).getByRole("button", { name: "Competencia" }).click();
+      await expect(items).toHaveCount(0);
+      await expect(ranking.getByRole("status")).toHaveText("Nadie tiene sesiones completas con estos filtros.");
+
+      // The member sees the same ranking; a team labelled Oro and women opens with those filters.
+      await gotoReady(member.page, `/equipos/${teamId}`);
+      await expect(
+        member.page.getByRole("region", { name: "Ranking del equipo" }).getByRole("list", { name: "Ranking del equipo" }).locator(":scope > li"),
+      ).toHaveCount(2);
+
+      await createTeam(page, "Equipo e2e oro mujeres", async (p) => {
+        await p.getByRole("group", { name: "Categoría del equipo (opcional)" }).getByRole("button", { name: "Oro" }).click();
+        await p.getByRole("group", { name: "Equipo de" }).getByRole("button", { name: "Mujeres" }).click();
+      });
+      const labelled = page.getByRole("region", { name: "Ranking del equipo" });
+      await expect(labelled.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Oro" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(labelled.getByRole("group", { name: "Sexo" }).getByRole("button", { name: "Mujer" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(labelled.getByRole("status")).toBeVisible();
+    } finally {
+      await member.close();
+    }
+  });
 });

@@ -3,6 +3,7 @@ import {
   buildTeamRanking,
   canLinkSession,
   compareCandidates,
+  defaultRankingFilters,
   inviteStatus,
   leaveOutcome,
   rankAttendees,
@@ -160,5 +161,58 @@ describe("rankAttendees", () => {
     ]);
     expect(order(ranked)).toEqual(["b:1", "a:2"]);
     expect(unranked.map((u) => u.userId)).toEqual(["c"]);
+  });
+});
+
+describe("ranking edge cases", () => {
+  it("skips ranks after a tie of three and keeps ties stable", () => {
+    const ranked = rankCandidates([
+      candidate("a", 100),
+      candidate("b", 100),
+      candidate("c", 100),
+      candidate("d", 99),
+    ]);
+    expect(order(ranked)).toEqual(["a:1", "b:1", "c:1", "d:4"]);
+  });
+
+  it("separates equal reps and tie-break reps by the earlier date", () => {
+    const ranked = rankCandidates([
+      candidate("late", 100, { date: "2026-11-20", tiebreakReps: 5 }),
+      candidate("early", 100, { date: "2026-11-02", tiebreakReps: 5 }),
+    ]);
+    expect(order(ranked)).toEqual(["early:1", "late:2"]);
+  });
+
+  it("leaves out a member whose sessions are all incomplete", () => {
+    const ranked = buildTeamRanking([
+      candidate("a", 100),
+      candidate("ghost", 400, { complete: false }),
+    ]);
+    expect(order(ranked)).toEqual(["a:1"]);
+  });
+
+  it("combines category, sex and type filters", () => {
+    const list = [
+      candidate("ana", 150, { sex: "female", categoryId: "plata", type: "competition" }),
+      candidate("ana", 190, { sex: "female", categoryId: "plata", type: "training", date: "2026-11-02" }),
+      candidate("bea", 140, { sex: "female", categoryId: "plata", type: "competition" }),
+      candidate("bob", 160, { sex: "male", categoryId: "plata", type: "competition" }),
+    ];
+    const ranked = buildTeamRanking(list, { categoryId: "plata", sex: "female", type: "competition" });
+    expect(order(ranked)).toEqual(["ana:1", "bea:2"]);
+    expect(ranked[0].totalReps).toBe(150);
+  });
+
+  it("opens with the team's own category and sex as filters", () => {
+    expect(defaultRankingFilters({ categoryId: null, sex: "mixed" })).toEqual({
+      categoryId: "all",
+      sex: "all",
+      type: "all",
+    });
+    expect(defaultRankingFilters({ categoryId: "oro", sex: "female" })).toEqual({
+      categoryId: "oro",
+      sex: "female",
+      type: "all",
+    });
   });
 });

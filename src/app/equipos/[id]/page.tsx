@@ -20,12 +20,16 @@ async function TeamGate({ params }: { params: Promise<{ id: string }> }) {
   if (!userId) return <TeamsGuestPrompt />;
 
   const repository = new TeamsRepository(getDb(), userId);
-  const loaded = await Promise.all([repository.getTeam(id), repository.listTeamSessions(id)]).catch((error: unknown) => {
+  const loaded = await Promise.all([
+    repository.getTeam(id),
+    repository.listTeamSessions(id),
+    repository.getRankingCandidates(id),
+  ]).catch((error: unknown) => {
     if (error instanceof NotFoundError) return null;
     throw error;
   });
   if (!loaded) notFound();
-  return <TeamScreen team={loaded[0]} sessions={loaded[1]} currentUserId={userId} />;
+  return <TeamScreen team={loaded[0]} sessions={loaded[1]} ranking={loaded[2].candidates} currentUserId={userId} />;
 }
 
 export default function TeamPage({ params }: { params: Promise<{ id: string }> }) {
