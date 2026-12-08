@@ -4,6 +4,8 @@ import "./globals.css";
 import { NO_FLASH_SCRIPT } from "@/components/theme/noFlashScript";
 import { NO_FLASH_LANG_SCRIPT } from "@/i18n/noFlashLangScript";
 import { AppShell } from "@/components/shell/AppShell";
+import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
+import { IosInstallHint } from "@/components/pwa/IosInstallHint";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -53,6 +55,8 @@ export default function RootLayout({
       </head>
       <body>
         <AppShell>{children}</AppShell>
+        <ServiceWorkerRegister />
+        <IosInstallHint />
       </body>
     </html>
   );

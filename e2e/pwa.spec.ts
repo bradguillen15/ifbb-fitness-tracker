@@ -32,4 +32,26 @@ test.describe("PWA", () => {
     await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
     await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute("href", /.+/);
   });
+
+  test("serves the service worker script with no-cache headers", async ({ request }) => {
+    const res = await request.get("/sw.js");
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("application/javascript");
+    expect(res.headers()["cache-control"]).toContain("no-store");
+  });
+
+  test("registers a service worker that controls the page and shows the offline page without a network", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+
+    await context.setOffline(true);
+    await page.goto("/historial").catch(() => {});
+    await expect(page.getByRole("heading", { name: "Sin conexión" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reintentar" })).toBeVisible();
+    await context.setOffline(false);
+  });
 });

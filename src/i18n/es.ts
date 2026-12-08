@@ -152,6 +152,16 @@ export const es = {
       too_many_attempts: "Demasiados intentos. Intenta de nuevo más tarde.",
     },
   },
+  offline: {
+    title: "Sin conexión",
+    message: "No hay conexión a internet. Revisa tu red e inténtalo de nuevo.",
+    guestNote: "Si usas la app sin cuenta, tus datos locales siguen disponibles.",
+    retry: "Reintentar",
+  },
+  install: {
+    iosHint: "Para instalar la app: toca Compartir y luego «Añadir a pantalla de inicio».",
+    dismiss: "Cerrar aviso de instalación",
+  },
   guest: {
     banner: "Sin cuenta: tus datos se guardan en este navegador. Crea una cuenta para no perderlos.",
     createAccount: "Crear cuenta",

@@ -149,6 +149,16 @@ export const en: Dictionary = {
       too_many_attempts: "Too many attempts. Try again later.",
     },
   },
+  offline: {
+    title: "You are offline",
+    message: "There is no internet connection. Check your network and try again.",
+    guestNote: "If you use the app without an account, your local data is still available.",
+    retry: "Try again",
+  },
+  install: {
+    iosHint: "To install the app: tap Share, then \"Add to Home Screen\".",
+    dismiss: "Dismiss install hint",
+  },
   guest: {
     banner: "No account: your data is saved in this browser. Create an account so you don't lose it.",
     createAccount: "Create account",
