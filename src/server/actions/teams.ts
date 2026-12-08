@@ -12,7 +12,7 @@ import {
   unlinkSessionSchema,
 } from "@/data/teamSchema";
 import { getDb } from "@/db/client";
-import { TeamsRepository, type LinkableTeamSession } from "@/server/data/teamsRepository";
+import { TeamsRepository, type LinkableTeamSession, type SessionTeamLink } from "@/server/data/teamsRepository";
 import { toTeamFailure, type TeamResult } from "@/server/teams/result";
 import { acceptInviteLimited } from "@/server/teams/inviteLimit";
 import { DbRateLimiter } from "@/server/security/rateLimit";
@@ -94,4 +94,8 @@ export async function listLinkableTeamSessionsAction(input: unknown): Promise<Te
     const { date, categoryId } = linkableQuerySchema.parse(input);
     return repository.listLinkableTeamSessions(date, categoryId);
   });
+}
+
+export async function listMySessionTeamLinksAction(): Promise<TeamResult<SessionTeamLink[]>> {
+  return run(async (repository) => repository.listMySessionTeamLinks());
 }

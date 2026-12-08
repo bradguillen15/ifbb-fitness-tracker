@@ -205,6 +205,63 @@ test.describe("teams", () => {
     }
   });
 
+  test("a removed member's linked session stays in the record, as plain text in their history", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await signIn(page, LEADER);
+    const teamName = "Equipo e2e registro";
+    const teamId = await createTeam(page, teamName);
+    const link = await createInviteLink(page);
+    const form = page.getByRole("form", { name: "Nueva sesión de equipo" });
+    await form.getByRole("button", { name: "Bronce" }).click();
+    await form.getByLabel("Nombre (opcional)").fill("Circuito registro");
+    await form.getByRole("button", { name: "Crear sesión de equipo" }).click();
+    await expect(page.getByRole("region", { name: "Sesiones del equipo" }).getByText("Circuito registro", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: /Ver sesión: Circuito registro/ }).click();
+    await expect(page).toHaveURL(/\/sesiones\/[^/]+$/);
+    const detailUrl = page.url();
+
+    const member = await twoUsers(browser, baseURL);
+    try {
+      await acceptInvite(member.page, link);
+      await logSession(member.page, "e2e-team-record");
+      await gotoReady(member.page, detailUrl);
+      await member.page.getByLabel("Mi sesión", { exact: true }).selectOption({ label: "66 reps · Entrenamiento · e2e-team-record" });
+      await member.page.getByRole("button", { name: "Vincular", exact: true }).click();
+      await expect(inMain(member.page, "Tu sesión está vinculada a esta sesión de equipo.")).toBeVisible();
+
+      // While a member, the label in the personal history links to the team session.
+      const label = `Equipo: ${teamName} · Circuito registro`;
+      await gotoReady(member.page, "/historial");
+      await expect(member.page.getByRole("link", { name: label })).toHaveAttribute("href", detailUrl.replace(/^https?:\/\/[^/]+/, ""));
+
+      await gotoReady(page, `/equipos/${teamId}`);
+      await page.getByRole("button", { name: "Quitar a Atleta Dos" }).click();
+      await page.getByRole("button", { name: "Sí, quitar" }).click();
+      await expect(page.getByRole("heading", { name: "Miembros · 1" })).toBeVisible();
+
+      // The record stays: plain text now, no link, and no access to the team.
+      await gotoReady(member.page, "/historial");
+      await expect(member.page.getByRole("main").getByText(label)).toBeVisible();
+      await expect(member.page.getByRole("link", { name: label })).toHaveCount(0);
+      await gotoReady(member.page, detailUrl);
+      await expect(member.page.getByText("This page could not be found.")).toBeVisible();
+
+      // The team session keeps showing who attended, flagged as a former member, outside the ranking.
+      await gotoReady(page, detailUrl);
+      const items = page.getByRole("list", { name: "Ranking del día" }).locator(":scope > li");
+      await expect(items).toHaveCount(1);
+      await expect(items.first()).toContainText("Atleta Dos");
+      await expect(items.first()).toContainText("(ex miembro)");
+      await gotoReady(page, `/equipos/${teamId}`);
+      await expect(page.getByRole("region", { name: "Ranking del equipo" }).getByRole("status")).toBeVisible();
+    } finally {
+      await member.close();
+    }
+  });
+
   test("the team ranking uses each member's best linked session and filters by category, sex and type", async ({
     page,
     browser,

@@ -15,7 +15,7 @@ interface TeamSessionScreenProps {
   currentUserId: string;
 }
 
-/** One team session: only the members who linked a session, reps per station and the ranking of the day. */
+/** One team session: everyone who linked a session (former members flagged), reps per station and the ranking of the day. */
 export function TeamSessionScreen({ teamName, detail, currentUserId }: TeamSessionScreenProps) {
   const { t, locale } = useI18n();
   const { teamSession, ranked, unranked } = detail;
@@ -75,6 +75,7 @@ function AttendeeCard({ attendee, rank, isYou }: { attendee: Attendee; rank: num
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
           {attendee.name}
           {isYou ? t.teams.you : ""}
+          {attendee.former && <span className="ml-1.5 text-[12px] font-normal text-muted">{t.teams.formerMember}</span>}
         </span>
         <span className="font-display tnum text-[20px] font-bold">{t.common.reps(attendee.totalReps)}</span>
       </div>

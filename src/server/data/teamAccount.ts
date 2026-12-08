@@ -4,20 +4,9 @@ import type { Db } from "@/db/client";
 import { sessions, teamInvites, teamMembers, teamSessions, teams } from "@/db/schema";
 
 /**
- * Statements that detach one user's sessions from every team session of a team. They are
- * explicit (not only `ON DELETE SET NULL`) so the rule holds even if foreign keys were off.
+ * Deletes a team with its invites, sessions and memberships, and clears the links to its sessions.
+ * This is the only case where team links are removed on purpose: the team session they point to is gone.
  */
-export function unlinkFromTeamStatements(db: Db, teamId: string, userId: string): BatchItem<"sqlite">[] {
-  const teamSessionIds = db.select({ id: teamSessions.id }).from(teamSessions).where(eq(teamSessions.teamId, teamId));
-  return [
-    db
-      .update(sessions)
-      .set({ teamSessionId: null })
-      .where(and(eq(sessions.userId, userId), inArray(sessions.teamSessionId, teamSessionIds))),
-  ];
-}
-
-/** Deletes a team with its invites, sessions and memberships, and clears the links to its sessions. */
 export function deleteTeamStatements(db: Db, teamId: string): BatchItem<"sqlite">[] {
   const teamSessionIds = db.select({ id: teamSessions.id }).from(teamSessions).where(eq(teamSessions.teamId, teamId));
   return [

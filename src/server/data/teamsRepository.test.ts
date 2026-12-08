@@ -277,25 +277,71 @@ describe("TeamsRepository", () => {
       expect(detail.unranked.map((u) => u.userId)).toEqual([MEMBER]);
     });
 
-    it("unlinks a removed or departed member's sessions but keeps them in their history", async () => {
+    it("keeps the links of a removed or departed member as a record", async () => {
       const id = await teamWithMember("Gone");
       const tsId = await teamSession(id);
-      await saveSession(MEMBER, "gone-1", DAY, "bronce");
+      await saveSession(MEMBER, "gone-1", DAY, "bronce", 80);
+      await saveSession(LEADER, "gone-L", DAY, "bronce", 70);
       await repo(MEMBER).linkSession("gone-1", tsId);
+      await repo(LEADER).linkSession("gone-L", tsId);
+
       await repo(LEADER).removeMember(id, MEMBER);
       const [row] = await temp.db.select().from(sessions).where(eq(sessions.id, "gone-1"));
-      expect(row.teamSessionId).toBeNull();
-      expect((await repo(LEADER).getTeamSession(id, tsId)).ranked).toEqual([]);
+      expect(row.teamSessionId).toBe(tsId);
       expect((await new DbRepository(temp.db, MEMBER).load()).sessions.some((s) => s.id === "gone-1")).toBe(true);
 
-      // A rejoined member starts with no links.
-      const { code } = await repo(LEADER).createInvite(id);
-      await repo(MEMBER).acceptInvite(code);
+      // The historical detail still lists them, flagged as a former member, and the count keeps them.
+      const detail = await repo(LEADER).getTeamSession(id, tsId);
+      expect(detail.ranked.map((r) => [r.userId, r.rank, r.former])).toEqual([
+        [MEMBER, 1, true],
+        [LEADER, 2, false],
+      ]);
+      expect((await repo(LEADER).listTeamSessions(id))[0].attendeeCount).toBe(2);
+      // They are gone from the ranking and cannot read the team any more.
+      expect((await repo(LEADER).getRankingCandidates(id)).candidates.map((c) => c.userId)).toEqual([LEADER]);
+      await expect(repo(MEMBER).getTeam(id)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(MEMBER).getTeamSession(id, tsId)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(MEMBER).listTeamSessions(id)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(MEMBER).getRankingCandidates(id)).rejects.toBeInstanceOf(NotFoundError);
+
+      // A member who leaves on their own keeps their link too, and a rejoined member is a member again.
+      const second = await teamWithMember("Gone2");
+      const secondTs = await teamSession(second);
       await saveSession(MEMBER, "gone-2", DAY, "bronce");
-      await repo(MEMBER).linkSession("gone-2", tsId);
+      await repo(MEMBER).linkSession("gone-2", secondTs);
+      await repo(MEMBER).leaveTeam(second);
+      expect((await temp.db.select().from(sessions).where(eq(sessions.id, "gone-2")))[0].teamSessionId).toBe(secondTs);
+      expect((await repo(LEADER).getTeamSession(second, secondTs)).ranked.map((r) => r.former)).toEqual([true]);
+    });
+
+    it("lets only a current member unlink; after leaving the record stays", async () => {
+      const id = await teamWithMember("Unlink");
+      const tsId = await teamSession(id);
+      await saveSession(MEMBER, "ul-1", DAY, "bronce");
+      await repo(MEMBER).linkSession("ul-1", tsId);
       await repo(MEMBER).leaveTeam(id);
-      const [after] = await temp.db.select().from(sessions).where(eq(sessions.id, "gone-2"));
-      expect(after.teamSessionId).toBeNull();
+      await expect(repo(MEMBER).unlinkSession("ul-1")).rejects.toBeInstanceOf(TeamConflictError);
+      expect((await temp.db.select().from(sessions).where(eq(sessions.id, "ul-1")))[0].teamSessionId).toBe(tsId);
+      // An unlinked session is a harmless no-op.
+      await saveSession(MEMBER, "ul-2", DAY, "bronce");
+      await expect(repo(MEMBER).unlinkSession("ul-2")).resolves.toBeUndefined();
+    });
+
+    it("lists where my sessions were linked, flagging whether I can still open the team", async () => {
+      const id = await teamWithMember("Labels");
+      const tsId = (await repo(LEADER).createTeamSession({ teamId: id, date: DAY, categoryId: "bronce", name: "Circuito" })).id;
+      await saveSession(MEMBER, "lb-1", DAY, "bronce");
+      await saveSession(MEMBER, "lb-free", "2026-12-20", "bronce");
+      await repo(MEMBER).linkSession("lb-1", tsId);
+      const expected = { sessionId: "lb-1", teamId: id, teamName: "Labels", teamSessionId: tsId, teamSessionName: "Circuito", date: DAY, categoryId: "bronce" };
+      // The users are shared by the whole file, so look at this team's links only.
+      const here = async (userId: string) =>
+        (await repo(userId).listMySessionTeamLinks()).filter((link) => link.teamId === id);
+      expect(await here(MEMBER)).toEqual([{ ...expected, member: true }]);
+      await repo(MEMBER).leaveTeam(id);
+      expect(await here(MEMBER)).toEqual([{ ...expected, member: false }]);
+      expect(await here(LEADER)).toEqual([]);
+      await expect(repo(undefined).listMySessionTeamLinks()).rejects.toBeInstanceOf(UnauthenticatedError);
     });
 
     it("drops the link when an edit moves the session off the team session's date", async () => {

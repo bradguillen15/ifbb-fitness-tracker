@@ -29,7 +29,7 @@ import {
 import type { CategoryId, SessionType, Sex } from "@/domain/types";
 import { InviteInvalidError, NotLeaderError, TeamConflictError, UnauthenticatedError } from "@/server/teams/errors";
 import { InvalidDataError, NotFoundError } from "./dbRepository";
-import { deleteTeamStatements, unlinkFromTeamStatements } from "./teamAccount";
+import { deleteTeamStatements } from "./teamAccount";
 
 export interface TeamSummary {
   id: string;
@@ -82,11 +82,12 @@ export interface AttendeeResult {
   reps: number | null;
 }
 
-export type Attendee = RankCandidate & { results: AttendeeResult[] };
+/** `former` marks an attendee who is no longer a member of the team (their record stays). */
+export type Attendee = RankCandidate & { results: AttendeeResult[]; former: boolean };
 
 export interface TeamSessionDetail {
   teamSession: { id: string; teamId: string; date: string; categoryId: CategoryId; name: string | null };
-  ranked: (RankedEntry & { results: AttendeeResult[] })[];
+  ranked: (RankedEntry & { results: AttendeeResult[]; former: boolean })[];
   /** Attendees whose session is incomplete: listed, never ranked. */
   unranked: Attendee[];
   /** The caller's own sessions that could be linked (same date and category). */
@@ -98,6 +99,19 @@ export interface LinkableTeamSession {
   teamId: string;
   teamName: string;
   name: string | null;
+}
+
+/** Where one of my sessions was linked: shown read-only in my history, even after I left the team. */
+export interface SessionTeamLink {
+  sessionId: string;
+  teamId: string;
+  teamName: string;
+  teamSessionId: string;
+  teamSessionName: string | null;
+  date: string;
+  categoryId: CategoryId;
+  /** False once the caller left or was removed: no access to the team page. */
+  member: boolean;
 }
 
 export interface TeamRankingData {
@@ -218,10 +232,8 @@ export class TeamsRepository {
       await this.runBatch(deleteTeamStatements(this.db, teamId));
       return { deleted: true };
     }
-    await this.runBatch([
-      ...unlinkFromTeamStatements(this.db, teamId, userId),
-      this.db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId))),
-    ]);
+    // Their sessions keep their links: past team sessions stay as a historical record.
+    await this.db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
     return { deleted: false };
   }
 
@@ -234,12 +246,9 @@ export class TeamsRepository {
       .from(teamMembers)
       .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
     if (!target) throw new NotFoundError("Member");
-    // Their sessions stay in their own history; only the links to this team's sessions go,
-    // and they stop seeing the team at once because every read checks membership.
-    await this.runBatch([
-      ...unlinkFromTeamStatements(this.db, teamId, memberId),
-      this.db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId))),
-    ]);
+    // Their sessions keep their links (the record of past team sessions stays); they stop seeing
+    // the team at once because every read checks membership.
+    await this.db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
   }
 
   async transferLeadership(teamId: string, newLeaderId: string): Promise<void> {
@@ -399,7 +408,10 @@ export class TeamsRepository {
     }));
   }
 
-  /** Attendees only: members who linked a session, with reps per station and the ranking of the day. */
+  /**
+ * Historical attendance: everyone who linked a session, former members included (flagged), with reps
+ * per station and the ranking of the day. Only current members may read it.
+ */
   async getTeamSession(teamId: string, teamSessionId: string): Promise<TeamSessionDetail> {
     const userId = this.actor();
     await this.membership(teamId);
@@ -421,10 +433,11 @@ export class TeamsRepository {
         totalReps: sessions.totalReps,
         complete: sessions.complete,
         tiebreakExerciseId: categories.tiebreakExerciseId,
+        memberUserId: teamMembers.userId,
       })
       .from(sessions)
-      // Current members only: a removed member's link is already gone, this is defence in depth.
-      .innerJoin(teamMembers, and(eq(teamMembers.userId, sessions.userId), eq(teamMembers.teamId, teamId)))
+      // Left join: a member who left keeps their link, so they stay in the record as a former member.
+      .leftJoin(teamMembers, and(eq(teamMembers.userId, sessions.userId), eq(teamMembers.teamId, teamId)))
       .innerJoin(users, eq(users.id, sessions.userId))
       .innerJoin(categories, eq(categories.id, sessions.categoryId))
       .where(eq(sessions.teamSessionId, teamSessionId));
@@ -452,6 +465,7 @@ export class TeamsRepository {
         complete: row.complete,
         tiebreakReps: results.find((r) => r.exerciseId === row.tiebreakExerciseId)?.reps ?? 0,
         results,
+        former: row.memberUserId === null,
       };
     });
     const bySession = new Map(attendees.map((a) => [a.sessionId, a]));
@@ -479,7 +493,10 @@ export class TeamsRepository {
 
     return {
       teamSession: { id: ts.id, teamId: ts.teamId, date: ts.date, categoryId: ts.categoryId as CategoryId, name: ts.name },
-      ranked: ranked.map((entry) => ({ ...entry, results: bySession.get(entry.sessionId)?.results ?? [] })),
+      ranked: ranked.map((entry) => {
+        const attendee = bySession.get(entry.sessionId);
+        return { ...entry, results: attendee?.results ?? [], former: attendee?.former ?? false };
+      }),
       unranked: unranked.map((entry) => bySession.get(entry.sessionId) as Attendee),
       myCandidates: mine.map(({ teamSessionId: linkedTo, ...rest }) => ({ ...rest, linked: linkedTo === teamSessionId })),
     };
@@ -520,18 +537,58 @@ export class TeamsRepository {
     ]);
   }
 
-  /** The owner of a session can always unlink it, even after leaving the team. */
+  /**
+   * The owner of a session can unlink it only while still a member of that team. After leaving (or
+   * being removed) the link is a historical record and stays; an unlinked session is a no-op.
+   */
   async unlinkSession(sessionId: string): Promise<void> {
     const userId = this.actor();
     const [row] = await this.db
-      .select({ id: sessions.id })
+      .select({ id: sessions.id, teamId: teamSessions.teamId })
       .from(sessions)
+      .leftJoin(teamSessions, eq(teamSessions.id, sessions.teamSessionId))
       .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
     if (!row) throw new NotFoundError("Session");
+    if (!row.teamId) return;
+    const [member] = await this.db
+      .select({ userId: teamMembers.userId })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.teamId, row.teamId), eq(teamMembers.userId, userId)));
+    if (!member) throw new TeamConflictError("Only a current member can unlink a session from the team");
     await this.db
       .update(sessions)
       .set({ teamSessionId: null })
       .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+  }
+
+  /**
+   * The caller's own linked sessions with the team and team session they belong to, for the personal
+   * history label. Read-only; `member` tells whether the caller can still open the team (the label
+   * is a link only then).
+   */
+  async listMySessionTeamLinks(): Promise<SessionTeamLink[]> {
+    const userId = this.actor();
+    const rows = await this.db
+      .select({
+        sessionId: sessions.id,
+        teamId: teams.id,
+        teamName: teams.name,
+        teamSessionId: teamSessions.id,
+        teamSessionName: teamSessions.name,
+        date: teamSessions.date,
+        categoryId: teamSessions.categoryId,
+        memberUserId: teamMembers.userId,
+      })
+      .from(sessions)
+      .innerJoin(teamSessions, eq(teamSessions.id, sessions.teamSessionId))
+      .innerJoin(teams, eq(teams.id, teamSessions.teamId))
+      .leftJoin(teamMembers, and(eq(teamMembers.teamId, teams.id), eq(teamMembers.userId, userId)))
+      .where(eq(sessions.userId, userId));
+    return rows.map(({ memberUserId, categoryId, ...row }) => ({
+      ...row,
+      categoryId: categoryId as CategoryId,
+      member: memberUserId !== null,
+    }));
   }
 
   /** Team sessions of the caller's teams that a session on this date and category could join. */

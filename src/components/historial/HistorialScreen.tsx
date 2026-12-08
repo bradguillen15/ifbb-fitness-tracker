@@ -20,12 +20,17 @@ import {
 } from "@/domain/stats";
 import type { CategoryId, Session } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
+import { useAuth } from "@/hooks/useAuth";
+import { useSessionTeamLinks } from "@/hooks/useSessionTeamLinks";
+import type { SessionTeamLink } from "@/server/data/teamsRepository";
 import { useI18n } from "@/hooks/useLocale";
 import { ProgressSummary } from "./ProgressSummary";
 
 export function HistorialScreen() {
   const { t } = useI18n();
   const { store, ready, data } = useAppData();
+  const auth = useAuth();
+  const teamLinks = useSessionTeamLinks(auth.status === "user");
   const [category, setCategory] = useState<CategoryId | "all">("all");
   // undefined = nobody chose yet, so the newest session starts open like in the design.
   const [openId, setOpenId] = useState<string | null | undefined>(undefined);
@@ -104,6 +109,7 @@ export function HistorialScreen() {
             key={session.id}
             session={session}
             delta={deltas.get(session.id) ?? null}
+            teamLink={teamLinks.get(session.id) ?? null}
             open={effectiveOpen === session.id}
             onToggle={() => setOpenId(effectiveOpen === session.id ? null : session.id)}
             onDelete={() => void remove(session)}
@@ -119,12 +125,14 @@ export function HistorialScreen() {
 interface SessionCardProps {
   session: Session;
   delta: number | null;
+  /** Read-only: where the session was linked to a team, if it was. */
+  teamLink: SessionTeamLink | null;
   open: boolean;
   onToggle: () => void;
   onDelete: () => void;
 }
 
-function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardProps) {
+function SessionCard({ session, delta, teamLink, open, onToggle, onDelete }: SessionCardProps) {
   const { t, locale } = useI18n();
   const panelId = useId();
   const deltaLabel = !session.complete
@@ -163,6 +171,7 @@ function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardPr
           </span>
         </span>
       </button>
+      {teamLink && <TeamLinkLabel link={teamLink} />}
 
       {open && (
         <div
@@ -207,5 +216,26 @@ function SessionCard({ session, delta, open, onToggle, onDelete }: SessionCardPr
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * Small read-only note under a linked session. It stays after the member left the team, but then
+ * it is plain text: the label never grants access to the team page.
+ */
+function TeamLinkLabel({ link }: { link: SessionTeamLink }) {
+  const { t, locale } = useI18n();
+  const sessionName = link.teamSessionName ?? t.teams.sessionLabel(t.categories[link.categoryId], formatDate(link.date, locale));
+  const text = t.historial.teamLink(link.teamName, sessionName);
+  return (
+    <p className="m-0 px-3.5 pb-2.5 text-[12px] text-muted lg:px-6">
+      {link.member ? (
+        <Link href={`/equipos/${link.teamId}/sesiones/${link.teamSessionId}`} className="link-accent no-underline">
+          {text}
+        </Link>
+      ) : (
+        text
+      )}
+    </p>
   );
 }
