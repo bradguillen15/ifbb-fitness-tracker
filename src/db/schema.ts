@@ -38,6 +38,10 @@ export const exercises = sqliteTable(
     /** Null means body weight. */
     weightMaleKg: real("weight_male_kg"),
     weightFemaleKg: real("weight_female_kg"),
+    /** Optional https photo of the exercise, chosen by an admin. */
+    imageUrl: text("image_url"),
+    /** Attribution shown under the photo. */
+    imageCredit: text("image_credit"),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
   },
   (t) => [uniqueIndex("exercises_category_order_idx").on(t.categoryId, t.sortOrder)],

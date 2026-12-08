@@ -15,6 +15,10 @@ export interface CatalogExercise {
   weightMaleKg: number | null;
   /** Weight in kg for women, `null` means body weight. */
   weightFemaleKg: number | null;
+  /** Optional https photo; absent in the static fallback catalog. */
+  imageUrl?: string | null;
+  /** Attribution for the photo. */
+  imageCredit?: string | null;
 }
 
 export interface CatalogCategory {

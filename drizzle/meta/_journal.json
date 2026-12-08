@@ -36,6 +36,13 @@
       "when": 1796491766313,
       "tag": "0004_auth_version",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796709033457,
+      "tag": "0005_skinny_greymalkin",
+      "breakpoints": true
     }
   ]
 }

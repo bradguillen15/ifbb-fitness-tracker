@@ -352,6 +352,9 @@ export const en: Dictionary = {
     replaceNote:
       "The current exercise is deactivated and the new one takes its station. Sessions already logged keep the previous exercise.",
     exerciseName: "Exercise name",
+    imageUrl: "Photo (https URL, optional)",
+    imageCredit: "Photo credit (optional)",
+    errorImageUrl: "The photo must be a URL starting with https://.",
     weightMale: "Men's weight (kg)",
     weightFemale: "Women's weight (kg)",
     errorName: "Enter the exercise name.",

@@ -1,16 +1,44 @@
 import { z } from "zod";
 import { CATEGORY_IDS } from "@/domain/catalog";
-import { MAX_EXERCISE_NAME_LENGTH, MAX_WEIGHT_KG } from "@/domain/limits";
+import {
+  MAX_EXERCISE_IMAGE_CREDIT_LENGTH,
+  MAX_EXERCISE_IMAGE_URL_LENGTH,
+  MAX_EXERCISE_NAME_LENGTH,
+  MAX_WEIGHT_KG,
+} from "@/domain/limits";
 import { STATION_COUNT } from "@/domain/types";
 
 const id = z.string().min(1).max(64);
 const weightKg = z.number().positive().max(MAX_WEIGHT_KG).nullable();
+
+/** Blank input means "no value". */
+const blankToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
+
+const isHttpsUrl = (value: string) => {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+/** Optional photo URL: https only, so a `javascript:` or plain http link is never stored. */
+export const imageUrlSchema = z.preprocess(
+  blankToNull,
+  z.string().trim().max(MAX_EXERCISE_IMAGE_URL_LENGTH).refine(isHttpsUrl, "Must be an https:// URL").nullish(),
+);
+export const imageCreditSchema = z.preprocess(
+  blankToNull,
+  z.string().trim().max(MAX_EXERCISE_IMAGE_CREDIT_LENGTH).nullish(),
+);
 
 const exerciseFields = {
   name: z.string().trim().min(1).max(MAX_EXERCISE_NAME_LENGTH),
   /** Null means body weight. */
   weightMaleKg: weightKg,
   weightFemaleKg: weightKg,
+  imageUrl: imageUrlSchema,
+  imageCredit: imageCreditSchema,
 };
 
 export const updateExerciseSchema = z.object({ id, ...exerciseFields });

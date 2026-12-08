@@ -357,6 +357,9 @@ export const es = {
     replaceNote:
       "El ejercicio actual se desactiva y el nuevo ocupa su estación. Las sesiones ya registradas conservan el ejercicio anterior.",
     exerciseName: "Nombre del ejercicio",
+    imageUrl: "Foto (URL https, opcional)",
+    imageCredit: "Crédito de la foto (opcional)",
+    errorImageUrl: "La foto debe ser una URL que empiece por https://.",
     weightMale: "Peso hombres (kg)",
     weightFemale: "Peso mujeres (kg)",
     errorName: "Escribe el nombre del ejercicio.",

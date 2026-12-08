@@ -2,7 +2,13 @@
 
 import { useId, useState } from "react";
 import { parseExerciseWeight } from "@/domain/exercises";
-import { MAX_EXERCISE_NAME_LENGTH, MAX_WEIGHT_KG } from "@/domain/limits";
+import {
+  MAX_EXERCISE_IMAGE_CREDIT_LENGTH,
+  MAX_EXERCISE_IMAGE_URL_LENGTH,
+  MAX_EXERCISE_NAME_LENGTH,
+  MAX_WEIGHT_KG,
+} from "@/domain/limits";
+import { imageUrlSchema } from "@/data/adminSchema";
 import { useI18n } from "@/hooks/useLocale";
 
 export interface ExerciseValues {
@@ -10,6 +16,9 @@ export interface ExerciseValues {
   /** Null means body weight. */
   weightMaleKg: number | null;
   weightFemaleKg: number | null;
+  /** Optional https photo URL and its credit; empty means no photo. */
+  imageUrl?: string | null;
+  imageCredit?: string | null;
 }
 
 interface ExerciseFormProps {
@@ -31,6 +40,8 @@ export function ExerciseForm({ initial, submitLabel, note, onSubmit, onCancel }:
   const [name, setName] = useState(initial.name);
   const [male, setMale] = useState(initial.weightMaleKg === null ? "" : String(initial.weightMaleKg));
   const [female, setFemale] = useState(initial.weightFemaleKg === null ? "" : String(initial.weightFemaleKg));
+  const [imageUrl, setImageUrl] = useState(initial.imageUrl ?? "");
+  const [imageCredit, setImageCredit] = useState(initial.imageCredit ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -42,9 +53,17 @@ export function ExerciseForm({ initial, submitLabel, note, onSubmit, onCancel }:
     const weightMaleKg = parseExerciseWeight(male);
     const weightFemaleKg = parseExerciseWeight(female);
     if (weightMaleKg === undefined || weightFemaleKg === undefined) return setError(t.admin.errorWeight(MAX_WEIGHT_KG));
+    const url = imageUrlSchema.safeParse(imageUrl);
+    if (!url.success) return setError(t.admin.errorImageUrl);
     setError(null);
     setPending(true);
-    const saved = await onSubmit({ name: trimmed, weightMaleKg, weightFemaleKg });
+    const saved = await onSubmit({
+      name: trimmed,
+      weightMaleKg,
+      weightFemaleKg,
+      imageUrl: url.data ?? null,
+      imageCredit: imageCredit.trim() || null,
+    });
     // On success the parent closes the form; on failure it stays open for another try.
     if (!saved) setPending(false);
   };
@@ -90,6 +109,33 @@ export function ExerciseForm({ initial, submitLabel, note, onSubmit, onCancel }:
             className={`${fieldClass} tnum`}
           />
         </div>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${uid}-image`} className="text-[12px] text-muted">
+          {t.admin.imageUrl}
+        </label>
+        <input
+          id={`${uid}-image`}
+          type="url"
+          inputMode="url"
+          value={imageUrl}
+          maxLength={MAX_EXERCISE_IMAGE_URL_LENGTH}
+          placeholder="https://"
+          onChange={(e) => setImageUrl(e.target.value)}
+          className={fieldClass}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${uid}-credit`} className="text-[12px] text-muted">
+          {t.admin.imageCredit}
+        </label>
+        <input
+          id={`${uid}-credit`}
+          value={imageCredit}
+          maxLength={MAX_EXERCISE_IMAGE_CREDIT_LENGTH}
+          onChange={(e) => setImageCredit(e.target.value)}
+          className={fieldClass}
+        />
       </div>
       {note && <p className="m-0 text-[12px] text-muted">{note}</p>}
       {error && (
