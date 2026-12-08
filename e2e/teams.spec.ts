@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { resetRegisterRateLimit } from "./db";
-import { gotoReady, newUserPage, signIn } from "./helpers";
+import { gotoReady, logSession, newUserPage, signIn } from "./helpers";
 
 test.beforeEach(resetRegisterRateLimit);
 
@@ -135,6 +135,73 @@ test.describe("teams", () => {
       await outsider.close();
     }
   });
-});
 
-export { acceptInvite, createInviteLink, createTeam };
+  test("members link their sessions; the detail lists only attendees, ranked", async ({ page, browser, baseURL }) => {
+    await signIn(page, LEADER);
+    const teamName = "Equipo e2e sesiones";
+    const teamId = await createTeam(page, teamName);
+    const link = await createInviteLink(page);
+
+    // The leader creates a team session for today (Bronce).
+    const form = page.getByRole("form", { name: "Nueva sesión de equipo" });
+    await form.getByRole("button", { name: "Bronce" }).click();
+    await form.getByLabel("Nombre (opcional)").fill("Circuito e2e");
+    await form.getByRole("button", { name: "Crear sesión de equipo" }).click();
+    const sessions = page.getByRole("region", { name: "Sesiones del equipo" });
+    await expect(sessions.getByText("Circuito e2e", { exact: true })).toBeVisible();
+    await expect(sessions.getByText(/0 asistentes/)).toBeVisible();
+
+    const member = await twoUsers(browser, baseURL);
+    const outsider = await twoUsers(browser, baseURL, OUTSIDER);
+    try {
+      await acceptInvite(member.page, link);
+      await sessions.getByRole("link", { name: /Ver sesión: Circuito e2e/ }).click();
+      await expect(page).toHaveURL(/\/sesiones\/[^/]+$/);
+      const detailUrl = page.url();
+      expect(detailUrl).toContain(`/equipos/${teamId}/sesiones/`);
+
+      // The leader registers a 120-rep Bronce session and links it from the form.
+      await gotoReady(page, "/registrar");
+      await page.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Bronce" }).click();
+      const inputs = page.getByLabel(/^Repeticiones de /);
+      await expect(inputs).toHaveCount(6);
+      for (let i = 0; i < 6; i++) await inputs.nth(i).fill("20");
+      const select = page.getByLabel("Vincular a una sesión de equipo");
+      await expect(select).toBeVisible();
+      await select.selectOption({ label: `${teamName} · Circuito e2e` });
+      await page.getByRole("button", { name: "Guardar sesión" }).click();
+      await expect(page).toHaveURL(/\/historial$/);
+
+      // The member logs a 66-rep Bronce session without linking, then links it from the team session.
+      await logSession(member.page, "e2e-team-member");
+      await gotoReady(member.page, detailUrl);
+      await member.page.getByLabel("Mi sesión", { exact: true }).selectOption({ label: "66 reps · Entrenamiento · e2e-team-member" });
+      await member.page.getByRole("button", { name: "Vincular", exact: true }).click();
+      await expect(inMain(member.page, "Tu sesión está vinculada a esta sesión de equipo.")).toBeVisible();
+
+      // Only the two attendees appear, best first.
+      await gotoReady(page, detailUrl);
+      const ranking = page.getByRole("list", { name: "Ranking del día" });
+      const items = ranking.locator(":scope > li");
+      await expect(items).toHaveCount(2);
+      await expect(items.nth(0)).toContainText("Atleta Demo (tú)");
+      await expect(items.nth(0)).toContainText("120 reps");
+      await expect(items.nth(1)).toContainText("Atleta Dos");
+      await expect(items.nth(1)).toContainText("66 reps");
+      await expect(items.nth(1)).toContainText("1. ");
+
+      // The member can unlink and drops out of the ranking.
+      await member.page.getByRole("button", { name: "Desvincular" }).click();
+      await expect(member.page.getByRole("list", { name: "Ranking del día" }).locator(":scope > li")).toHaveCount(1);
+      await gotoReady(page, detailUrl);
+      await expect(ranking.locator(":scope > li")).toHaveCount(1);
+
+      // A non-member cannot open the team session.
+      await gotoReady(outsider.page, detailUrl);
+      await expect(outsider.page.getByText("This page could not be found.")).toBeVisible();
+    } finally {
+      await member.close();
+      await outsider.close();
+    }
+  });
+});

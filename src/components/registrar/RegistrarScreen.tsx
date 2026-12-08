@@ -12,6 +12,8 @@ import { newId } from "@/domain/id";
 import { todayISO } from "@/domain/dates";
 import { STATION_COUNT, type Profile } from "@/domain/types";
 import { useAppData, useCatalog } from "@/hooks/useAppData";
+import { useAuth } from "@/hooks/useAuth";
+import { linkSessionAction } from "@/server/actions/teams";
 import { useI18n } from "@/hooks/useLocale";
 import { ProfileSetupForm } from "./ProfileSetupForm";
 import { SessionForm, type SessionFormValues } from "./SessionForm";
@@ -23,6 +25,7 @@ export function RegistrarScreen() {
   const { t } = useI18n();
   const { store, ready, data } = useAppData();
   const catalog = useCatalog();
+  const auth = useAuth();
   // Cache Components keeps this route alive (hidden) after navigating away, so
   // the form would keep its old values. Bumping the key after a save remounts it.
   const [formVersion, setFormVersion] = useState(0);
@@ -124,12 +127,14 @@ export function RegistrarScreen() {
         sex={profile.sex}
         initial={initial}
         cancelHref="/historial"
+        teamLinking={auth.status === "user"}
         onSubmit={async (values) => {
           const category = getCategory(catalog, values.categoryId);
           if (!category) throw new Error("Unknown category");
+          const sessionId = newId();
           await store.upsertSession(
             createSession({
-              id: newId(),
+              id: sessionId,
               date: values.date,
               category,
               type: values.type,
@@ -139,6 +144,13 @@ export function RegistrarScreen() {
               notes: values.notes,
             }),
           );
+          // The session is saved first; a failed link must not lose it.
+          if (values.teamSessionId) {
+            const linked = await linkSessionAction({ sessionId, teamSessionId: values.teamSessionId }).catch(
+              () => null,
+            );
+            if (!linked?.ok) toast.error(t.teams.formLinkFailed);
+          }
           setFormVersion((v) => v + 1);
           toast.success(t.registrar.saved);
           router.push("/historial");
