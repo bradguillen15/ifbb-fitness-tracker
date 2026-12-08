@@ -50,6 +50,13 @@
       "when": 1796709366102,
       "tag": "0006_sweet_frank_castle",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796711513020,
+      "tag": "0007_nasty_dazzler",
+      "breakpoints": true
     }
   ]
 }

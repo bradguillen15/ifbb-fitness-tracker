@@ -94,22 +94,35 @@ export const teamMembers = sqliteTable(
   (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
 );
 
-/** Invite links. The code is random and unguessable; it works until it expires or is revoked. */
-export const teamInvites = sqliteTable(
-  "team_invites",
+/**
+ * In-app invitations: the leader invites an existing account by email and the invitee answers
+ * from their own teams page. One row per team and invited user; inviting again after a decline,
+ * a cancellation or a departure reopens the same row as pending. Invitations never expire.
+ */
+export const teamInvitations = sqliteTable(
+  "team_invitations",
   {
-    id: text("id").primaryKey(),
     teamId: text("team_id")
       .notNull()
       .references(() => teams.id, { onDelete: "cascade" }),
-    code: text("code").notNull().unique(),
-    /** Epoch milliseconds; null means it never expires. */
-    expiresAt: integer("expires_at"),
-    /** Epoch milliseconds. */
-    revokedAt: integer("revoked_at"),
+    /** The invited account. */
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    invitedBy: text("invited_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["pending", "accepted", "declined", "cancelled"] })
+      .notNull()
+      .default("pending"),
     createdAt: createdAt(),
+    /** Set when the invitee answers or the leader cancels. */
+    respondedAt: integer("responded_at", { mode: "timestamp_ms" }),
   },
-  (t) => [index("team_invites_team_idx").on(t.teamId)],
+  (t) => [
+    primaryKey({ columns: [t.teamId, t.userId] }),
+    index("team_invitations_user_status_idx").on(t.userId, t.status),
+  ],
 );
 
 /** A gathering of the team (no reps of its own): members link their own sessions to it. */

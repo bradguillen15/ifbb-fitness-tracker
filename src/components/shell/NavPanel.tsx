@@ -8,6 +8,7 @@ import { LanguageToggle } from "@/components/i18n/LanguageToggle";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useAuth } from "@/hooks/useAuth";
 import { useI18n } from "@/hooks/useLocale";
+import { usePendingInvitationCount } from "@/hooks/usePendingInvitations";
 
 const MAIN_LINKS = [
   { href: "/", label: "home" },
@@ -39,6 +40,7 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
   const router = useRouter();
   const auth = useAuth();
   const { t } = useI18n();
+  const pendingInvitations = usePendingInvitationCount(auth.status === "user" ? auth.user.id : undefined);
 
   const links = auth.status === "user" && auth.user.role === "admin" ? [...MAIN_LINKS, ADMIN_LINK] : MAIN_LINKS;
 
@@ -70,6 +72,17 @@ export function NavPanel({ onNavigate, className = "", ref }: NavPanelProps) {
           onClick={onNavigate}
         >
           {t.nav[link.label]}
+          {link.href === "/equipos" && pendingInvitations > 0 && (
+            <>
+              <span
+                aria-hidden="true"
+                className="tnum ml-auto flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-1.5 text-[12px] font-bold text-bg"
+              >
+                {pendingInvitations}
+              </span>
+              <span className="sr-only">{t.nav.pendingInvitations(pendingInvitations)}</span>
+            </>
+          )}
         </Link>
       ))}
       <div className="flex-1" />

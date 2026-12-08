@@ -22,20 +22,32 @@ async function createTeam(page: Page, name: string, extra?: (page: Page) => Prom
   return page.url().split("/").pop() as string;
 }
 
-/** The leader creates an invite link and returns its URL. */
-async function createInviteLink(page: Page): Promise<string> {
-  await page.getByRole("button", { name: "Crear enlace" }).click();
-  const input = page.getByLabel("Enlace de invitación");
-  await expect(input).toHaveValue(/\/equipos\/unirse\/[\w-]{24}$/);
-  return input.inputValue();
+/** The leader invites an account by email from the team page. */
+async function invite(page: Page, email: string) {
+  await page.getByLabel("Correo de la persona").fill(email);
+  await page.getByRole("button", { name: "Invitar", exact: true }).click();
 }
 
-/** The invitee opens the link and accepts. */
-async function acceptInvite(page: Page, link: string) {
-  await gotoReady(page, link);
-  await page.getByRole("button", { name: "Unirme al equipo" }).click();
+/** The leader invites an existing account and waits until the invitation shows as pending. */
+async function inviteAndWait(page: Page, email: string, pendingName: string) {
+  await invite(page, email);
+  await expect(page.getByRole("list", { name: "Invitaciones pendientes" }).getByText(pendingName, { exact: true })).toBeVisible();
+}
+
+/** The invitee accepts the invitation to `teamName` from the top of their teams page. */
+async function acceptInvitation(page: Page, teamName: string) {
+  await gotoReady(page, "/equipos");
+  await page.getByRole("button", { name: `Aceptar la invitación a ${teamName}` }).click();
   await expect(page).toHaveURL(/\/equipos\/[^/]+$/);
 }
+
+/** Invites `email` (whose account is called `name`) and has them accept. */
+async function inviteAndAccept(leader: Page, invitee: Page, teamName: string, email: string, name: string) {
+  await inviteAndWait(leader, email, name);
+  await acceptInvitation(invitee, teamName);
+}
+
+const navTeamsLink = (page: Page) => page.getByRole("navigation", { name: "Menú principal" }).getByRole("link", { name: /^Equipos/ });
 
 async function twoUsers(browser: Browser, baseURL: string | undefined, other = MEMBER) {
   return newUserPage(browser, baseURL, other);
@@ -48,28 +60,42 @@ test.describe("teams", () => {
     await expect(page.getByRole("link", { name: "Ingresar" }).filter({ visible: true }).first()).toBeVisible();
   });
 
-  test("create a team, invite someone who accepts, and the leader removes them", async ({ page, browser, baseURL }) => {
+  test("invite by email: errors, badge, accept, and the leader removes the member", async ({ page, browser, baseURL }) => {
     await signIn(page, LEADER);
     const name = "Equipo e2e invitaciones";
     const teamId = await createTeam(page, name);
-    await expect(page.getByRole("navigation", { name: "Menú principal" }).getByRole("link", { name: "Equipos" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    const link = await createInviteLink(page);
+    await expect(navTeamsLink(page)).toHaveAttribute("aria-current", "page");
+
+    // Nobody to invite: an unknown email is explained, and an existing member cannot be invited.
+    await invite(page, "nadie@nowhere.test");
+    await expect(page.getByText("No hay ninguna cuenta con ese correo.")).toBeVisible();
+    await invite(page, LEADER);
+    await expect(page.getByText("Esa persona ya está en el equipo.")).toBeVisible();
 
     const second = await twoUsers(browser, baseURL);
     try {
-      // The invitee has to accept: opening the link alone does not add them.
-      await gotoReady(second.page, link);
-      await expect(inMain(second.page, `Atleta Demo te invitó al equipo ${name}.`)).toBeVisible();
+      await gotoReady(second.page, "/equipos");
+      await expect(navTeamsLink(second.page)).toHaveText("Equipos");
+
+      await inviteAndWait(page, MEMBER, "Atleta Dos");
+      // Inviting again while pending changes nothing.
+      await invite(page, MEMBER);
+      await expect(page.getByRole("heading", { name: "Invitaciones pendientes · 1" })).toBeVisible();
+
+      // The invitee sees a badge and the invitation; it does not add them by itself.
+      await gotoReady(second.page, "/equipos");
+      await expect(navTeamsLink(second.page)).toHaveAccessibleName("Equipos 1 invitación pendiente");
+      const pending = second.page.getByRole("region", { name: "Invitaciones pendientes" });
+      await expect(pending.getByText(name, { exact: true })).toBeVisible();
+      await expect(pending.getByText("Te invitó Atleta Demo")).toBeVisible();
       await gotoReady(second.page, `/equipos/${teamId}`);
       await expect(second.page.getByText("This page could not be found.")).toBeVisible();
 
-      await acceptInvite(second.page, link);
+      await acceptInvitation(second.page, name);
       const members = second.page.getByRole("region", { name: "Miembros" });
       await expect(members.getByText("Atleta Dos (tú)")).toBeVisible();
       await expect(members.getByText("Atleta Demo")).toBeVisible();
+      await expect(navTeamsLink(second.page)).toHaveText("Equipos");
       // A plain member sees no leader controls.
       await expect(second.page.getByRole("region", { name: "Invitar" })).toHaveCount(0);
       await expect(second.page.getByRole("button", { name: /^Quitar a/ })).toHaveCount(0);
@@ -77,6 +103,7 @@ test.describe("teams", () => {
 
       await gotoReady(page, `/equipos/${teamId}`);
       await expect(page.getByRole("heading", { name: "Miembros · 2" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Invitaciones pendientes · 0" })).toBeVisible();
       await page.getByRole("button", { name: "Quitar a Atleta Dos" }).click();
       await page.getByRole("button", { name: "Sí, quitar" }).click();
       await expect(page.getByRole("heading", { name: "Miembros · 1" })).toBeVisible();
@@ -89,13 +116,37 @@ test.describe("teams", () => {
     }
   });
 
+  test("the invitee can decline, and the leader can invite again", async ({ page, browser, baseURL }) => {
+    await signIn(page, LEADER);
+    const name = "Equipo e2e rechazo";
+    await createTeam(page, name);
+    const second = await twoUsers(browser, baseURL);
+    try {
+      await inviteAndWait(page, MEMBER, "Atleta Dos");
+      await gotoReady(second.page, "/equipos");
+      await expect(navTeamsLink(second.page)).toHaveAccessibleName("Equipos 1 invitación pendiente");
+      await second.page.getByRole("button", { name: `Rechazar la invitación a ${name}` }).click();
+      await expect(second.page.getByRole("region", { name: "Invitaciones pendientes" })).toHaveCount(0);
+      await expect(navTeamsLink(second.page)).toHaveText("Equipos");
+      await expect(second.page.getByRole("link", { name: new RegExp(`^Abrir ${name}`) })).toHaveCount(0);
+
+      // The leader no longer sees it as pending and can send a new one.
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Invitaciones pendientes · 0" })).toBeVisible();
+      await inviteAndWait(page, MEMBER, "Atleta Dos");
+      await acceptInvitation(second.page, name);
+      await expect(second.page.getByRole("region", { name: "Miembros" }).getByText("Atleta Dos (tú)")).toBeVisible();
+    } finally {
+      await second.close();
+    }
+  });
+
   test("the leader must hand over leadership before leaving", async ({ page, browser, baseURL }) => {
     await signIn(page, LEADER);
     const teamId = await createTeam(page, "Equipo e2e relevo");
-    const link = await createInviteLink(page);
     const second = await twoUsers(browser, baseURL);
     try {
-      await acceptInvite(second.page, link);
+      await inviteAndAccept(page, second.page, "Equipo e2e relevo", MEMBER, "Atleta Dos");
       await gotoReady(page, `/equipos/${teamId}`);
       await expect(page.getByRole("button", { name: "Salir del equipo" })).toBeDisabled();
       await expect(inMain(page, "Antes de salir, cede el liderazgo a otro miembro.")).toBeVisible();
@@ -117,20 +168,21 @@ test.describe("teams", () => {
     }
   });
 
-  test("an outsider and a revoked link are refused", async ({ page, browser, baseURL }) => {
+  test("an outsider and a cancelled invitation are refused", async ({ page, browser, baseURL }) => {
     await signIn(page, LEADER);
-    const teamId = await createTeam(page, "Equipo e2e privado");
-    const link = await createInviteLink(page);
-    await page.getByRole("button", { name: "Desactivar enlace" }).click();
-    await expect(inMain(page, "No hay un enlace activo.")).toBeVisible();
-
+    const teamName = "Equipo e2e privado";
+    const teamId = await createTeam(page, teamName);
     const outsider = await twoUsers(browser, baseURL, OUTSIDER);
     try {
+      await inviteAndWait(page, OUTSIDER, "Admin Demo");
+      await page.getByRole("button", { name: "Cancelar la invitación de Admin Demo" }).click();
+      await expect(page.getByRole("heading", { name: "Invitaciones pendientes · 0" })).toBeVisible();
+
+      await gotoReady(outsider.page, "/equipos");
+      await expect(outsider.page.getByRole("region", { name: "Invitaciones pendientes" })).toHaveCount(0);
+      await expect(navTeamsLink(outsider.page)).toHaveText("Equipos");
       await gotoReady(outsider.page, `/equipos/${teamId}`);
       await expect(outsider.page.getByText("This page could not be found.")).toBeVisible();
-      await gotoReady(outsider.page, link);
-      await expect(inMain(outsider.page, /no es válido, venció o fue desactivado/)).toBeVisible();
-      await expect(outsider.page.getByRole("button", { name: "Unirme al equipo" })).toHaveCount(0);
     } finally {
       await outsider.close();
     }
@@ -140,7 +192,6 @@ test.describe("teams", () => {
     await signIn(page, LEADER);
     const teamName = "Equipo e2e sesiones";
     const teamId = await createTeam(page, teamName);
-    const link = await createInviteLink(page);
 
     // The leader creates a team session for today (Bronce).
     const form = page.getByRole("form", { name: "Nueva sesión de equipo" });
@@ -154,7 +205,8 @@ test.describe("teams", () => {
     const member = await twoUsers(browser, baseURL);
     const outsider = await twoUsers(browser, baseURL, OUTSIDER);
     try {
-      await acceptInvite(member.page, link);
+      await inviteAndAccept(page, member.page, teamName, MEMBER, "Atleta Dos");
+      await gotoReady(page, `/equipos/${teamId}`);
       await sessions.getByRole("link", { name: /Ver sesión: Circuito e2e/ }).click();
       await expect(page).toHaveURL(/\/sesiones\/[^/]+$/);
       const detailUrl = page.url();
@@ -213,7 +265,6 @@ test.describe("teams", () => {
     await signIn(page, LEADER);
     const teamName = "Equipo e2e registro";
     const teamId = await createTeam(page, teamName);
-    const link = await createInviteLink(page);
     const form = page.getByRole("form", { name: "Nueva sesión de equipo" });
     await form.getByRole("button", { name: "Bronce" }).click();
     await form.getByLabel("Nombre (opcional)").fill("Circuito registro");
@@ -225,7 +276,8 @@ test.describe("teams", () => {
 
     const member = await twoUsers(browser, baseURL);
     try {
-      await acceptInvite(member.page, link);
+      await gotoReady(page, `/equipos/${teamId}`);
+      await inviteAndAccept(page, member.page, teamName, MEMBER, "Atleta Dos");
       await logSession(member.page, "e2e-team-record");
       await gotoReady(member.page, detailUrl);
       await member.page.getByLabel("Mi sesión", { exact: true }).selectOption({ label: "66 reps · Entrenamiento · e2e-team-record" });
@@ -269,10 +321,9 @@ test.describe("teams", () => {
   }) => {
     await signIn(page, LEADER);
     const teamId = await createTeam(page, "Equipo e2e ranking");
-    const link = await createInviteLink(page);
     const member = await twoUsers(browser, baseURL);
     try {
-      await acceptInvite(member.page, link);
+      await inviteAndAccept(page, member.page, "Equipo e2e ranking", MEMBER, "Atleta Dos");
       await gotoReady(page, `/equipos/${teamId}`);
 
       // Nobody has linked a session yet: the seeded personal history alone does not count.

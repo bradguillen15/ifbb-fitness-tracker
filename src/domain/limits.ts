@@ -15,5 +15,5 @@ export const MAX_EXERCISE_IMAGE_CREDIT_LENGTH = 200;
 export const MAX_EXERCISE_NAME_LENGTH = 120;
 /** Upper bound for the name of a team and of a team session. */
 export const MAX_TEAM_NAME_LENGTH = 60;
-/** Teams cap their size so one invite link cannot grow a team without bound. */
+/** Teams cap their size so a team cannot grow without bound. */
 export const MAX_TEAM_MEMBERS = 100;

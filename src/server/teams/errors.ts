@@ -14,18 +14,24 @@ export class NotLeaderError extends Error {
   }
 }
 
+/** Why a team rule was broken; the client explains the specific ones. */
+export type TeamConflictCode = "conflict" | "already_member" | "team_full";
+
 /** The operation breaks a team rule (leader leaving, date mismatch when linking, full team...). */
 export class TeamConflictError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly code: TeamConflictCode = "conflict",
+  ) {
     super(message);
     this.name = "TeamConflictError";
   }
 }
 
-/** The invite code is unknown, expired or revoked. One error for all three: no oracle for guessers. */
-export class InviteInvalidError extends Error {
+/** No account has the email the leader typed. Revealing it is the accepted tradeoff of inviting by email. */
+export class UserNotFoundError extends Error {
   constructor() {
-    super("Invite is not valid");
-    this.name = "InviteInvalidError";
+    super("No account with that email");
+    this.name = "UserNotFoundError";
   }
 }

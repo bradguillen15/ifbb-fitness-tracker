@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import {
   createTeamSchema,
   createTeamSessionSchema,
+  invitationRefSchema,
   linkSessionSchema,
   linkableQuerySchema,
   teamIdSchema,
@@ -14,7 +15,7 @@ import {
 import { getDb } from "@/db/client";
 import { TeamsRepository, type LinkableTeamSession, type SessionTeamLink } from "@/server/data/teamsRepository";
 import { toTeamFailure, type TeamResult } from "@/server/teams/result";
-import { acceptInviteLimited } from "@/server/teams/inviteLimit";
+import { inviteMemberLimited } from "@/server/teams/inviteLimit";
 import { DbRateLimiter } from "@/server/security/rateLimit";
 
 /**
@@ -35,18 +36,25 @@ export async function createTeamAction(input: unknown) {
   return run(async (repository) => repository.createTeam(createTeamSchema.parse(input)));
 }
 
-export async function createInviteAction(input: unknown) {
-  return run(async (repository) => repository.createInvite(teamIdSchema.parse(input).teamId));
-}
-
-export async function revokeInvitesAction(input: unknown) {
-  return run(async (repository) => repository.revokeInvites(teamIdSchema.parse(input).teamId));
-}
-
-export async function acceptInviteAction(input: unknown) {
+export async function inviteMemberAction(input: unknown) {
   const session = await auth();
   const db = getDb();
-  return acceptInviteLimited(db, new DbRateLimiter(db), session?.user?.id, input);
+  return inviteMemberLimited(db, new DbRateLimiter(db), session?.user?.id, input);
+}
+
+export async function cancelInvitationAction(input: unknown) {
+  return run(async (repository) => {
+    const { teamId, userId } = teamMemberSchema.parse(input);
+    return repository.cancelInvitation(teamId, userId);
+  });
+}
+
+export async function acceptInvitationAction(input: unknown) {
+  return run(async (repository) => repository.acceptInvitation(invitationRefSchema.parse(input).teamId));
+}
+
+export async function declineInvitationAction(input: unknown) {
+  return run(async (repository) => repository.declineInvitation(invitationRefSchema.parse(input).teamId));
 }
 
 export async function removeMemberAction(input: unknown) {

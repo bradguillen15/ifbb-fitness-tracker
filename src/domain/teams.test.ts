@@ -4,7 +4,8 @@ import {
   canLinkSession,
   compareCandidates,
   defaultRankingFilters,
-  inviteStatus,
+  INVITATION_STATUSES,
+  isInvitationOpen,
   leaveOutcome,
   rankAttendees,
   rankCandidates,
@@ -30,12 +31,10 @@ function candidate(userId: string, totalReps: number, overrides: Partial<RankCan
 
 const order = (entries: { userId: string; rank: number }[]) => entries.map((e) => `${e.userId}:${e.rank}`);
 
-describe("inviteStatus", () => {
-  it("is active until it expires or is revoked", () => {
-    expect(inviteStatus({ expiresAt: null, revokedAt: null }, 100)).toBe("active");
-    expect(inviteStatus({ expiresAt: 101, revokedAt: null }, 100)).toBe("active");
-    expect(inviteStatus({ expiresAt: 100, revokedAt: null }, 100)).toBe("expired");
-    expect(inviteStatus({ expiresAt: 500, revokedAt: 50 }, 100)).toBe("revoked");
+describe("invitations", () => {
+  it("only a pending invitation can still be answered", () => {
+    expect(INVITATION_STATUSES).toEqual(["pending", "accepted", "declined", "cancelled"]);
+    expect(INVITATION_STATUSES.filter(isInvitationOpen)).toEqual(["pending"]);
   });
 });
 

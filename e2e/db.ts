@@ -13,14 +13,14 @@ export function removeE2eDatabase() {
 }
 
 /**
- * Clears the sign-up and sign-in IP rate limit counters. The suite registers and signs in more
+ * Clears the sign-up, sign-in IP and team invitation rate limit counters. The suite registers and signs in more
  * often than one IP may per window, and the limits themselves are covered by unit tests.
  */
 export async function resetRegisterRateLimit() {
   const { createClient } = await import("@libsql/client");
   const client = createClient({ url: E2E_DB_URL });
   try {
-    await client.execute("DELETE FROM rate_limits WHERE key LIKE 'register:ip:%' OR key LIKE 'signin:ip:%'");
+    await client.execute("DELETE FROM rate_limits WHERE key LIKE 'register:ip:%' OR key LIKE 'signin:ip:%' OR key LIKE 'invite:leader:%'");
   } finally {
     client.close();
   }

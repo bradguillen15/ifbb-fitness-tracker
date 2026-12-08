@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTeamSchema, createTeamSessionSchema, inviteCodeSchema } from "./teamSchema";
+import { createTeamSchema, createTeamSessionSchema, inviteMemberSchema } from "./teamSchema";
 
 describe("teamSchema", () => {
   it("trims the team name, defaults the sex to mixed and turns a blank category into none", () => {
@@ -22,10 +22,11 @@ describe("teamSchema", () => {
     expect(createTeamSessionSchema.safeParse({ ...base, categoryId: "x", date: "2026-12-01" }).success).toBe(false);
   });
 
-  it("only accepts base64url invite codes of a sane length", () => {
-    expect(inviteCodeSchema.safeParse({ code: "A".repeat(24) }).success).toBe(true);
-    expect(inviteCodeSchema.safeParse({ code: "short" }).success).toBe(false);
-    expect(inviteCodeSchema.safeParse({ code: `${"A".repeat(23)}/` }).success).toBe(false);
-    expect(inviteCodeSchema.safeParse({ code: "A".repeat(65) }).success).toBe(false);
+  it("normalizes the invited email and rejects anything that is not one", () => {
+    expect(inviteMemberSchema.parse({ teamId: "t", email: "  Atleta2@Demo.LOCAL " }).email).toBe("atleta2@demo.local");
+    expect(inviteMemberSchema.safeParse({ teamId: "t", email: "not-an-email" }).success).toBe(false);
+    expect(inviteMemberSchema.safeParse({ teamId: "t", email: "" }).success).toBe(false);
+    expect(inviteMemberSchema.safeParse({ teamId: "t", email: `${"a".repeat(120)}@x.io` }).success).toBe(false);
+    expect(inviteMemberSchema.safeParse({ teamId: "", email: "a@b.co" }).success).toBe(false);
   });
 });

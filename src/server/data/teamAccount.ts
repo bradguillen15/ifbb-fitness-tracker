@@ -1,17 +1,17 @@
-import { and, eq, inArray, ne, asc } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
-import { sessions, teamInvites, teamMembers, teamSessions, teams } from "@/db/schema";
+import { sessions, teamInvitations, teamMembers, teamSessions, teams } from "@/db/schema";
 
 /**
- * Deletes a team with its invites, sessions and memberships, and clears the links to its sessions.
+ * Deletes a team with its invitations, sessions and memberships, and clears the links to its sessions.
  * This is the only case where team links are removed on purpose: the team session they point to is gone.
  */
 export function deleteTeamStatements(db: Db, teamId: string): BatchItem<"sqlite">[] {
   const teamSessionIds = db.select({ id: teamSessions.id }).from(teamSessions).where(eq(teamSessions.teamId, teamId));
   return [
     db.update(sessions).set({ teamSessionId: null }).where(inArray(sessions.teamSessionId, teamSessionIds)),
-    db.delete(teamInvites).where(eq(teamInvites.teamId, teamId)),
+    db.delete(teamInvitations).where(eq(teamInvitations.teamId, teamId)),
     db.delete(teamSessions).where(eq(teamSessions.teamId, teamId)),
     db.delete(teamMembers).where(eq(teamMembers.teamId, teamId)),
     db.delete(teams).where(eq(teams.id, teamId)),
@@ -46,6 +46,9 @@ export async function accountDeletionTeamStatements(db: Db, userId: string): Pro
       statements.push(...deleteTeamStatements(db, teamId));
     }
   }
-  statements.push(db.delete(teamMembers).where(eq(teamMembers.userId, userId)));
+  statements.push(
+    db.delete(teamInvitations).where(or(eq(teamInvitations.userId, userId), eq(teamInvitations.invitedBy, userId))),
+    db.delete(teamMembers).where(eq(teamMembers.userId, userId)),
+  );
   return statements;
 }

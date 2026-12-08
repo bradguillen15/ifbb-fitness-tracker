@@ -235,7 +235,7 @@ export class DbRepository implements Repository {
       this.db.delete(sessions).where(eq(sessions.userId, this.userId)),
       this.db.delete(weightEntries).where(eq(weightEntries.userId, this.userId)),
       this.db.delete(rateLimits).where(eq(rateLimits.key, `signin:email:${user.email}`)),
-      this.db.delete(rateLimits).where(eq(rateLimits.key, `invite:user:${this.userId}`)),
+      this.db.delete(rateLimits).where(eq(rateLimits.key, `invite:leader:${this.userId}`)),
       this.db.delete(users).where(eq(users.id, this.userId)),
     ]);
   }

@@ -1,21 +1,33 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { sessions, teamInvites, teamMembers, teamSessions, teams, users } from "@/db/schema";
+import { MAX_TEAM_MEMBERS } from "@/domain/limits";
+import { sessions, teamInvitations, teamMembers, teamSessions, teams, users } from "@/db/schema";
 import { seedDatabase } from "@/db/seed/seed";
-import { INVITE_TTL_MS } from "@/domain/teams";
-import { InviteInvalidError, NotLeaderError, TeamConflictError, UnauthenticatedError } from "@/server/teams/errors";
-import { acceptInviteLimited, previewInviteLimited } from "@/server/teams/inviteLimit";
+import {
+  NotLeaderError,
+  TeamConflictError,
+  UnauthenticatedError,
+  UserNotFoundError,
+} from "@/server/teams/errors";
+import { inviteMemberLimited } from "@/server/teams/inviteLimit";
+import { INVITE_SEND_LEADER_RULE } from "@/server/security/rules";
 import { DbRateLimiter } from "@/server/security/rateLimit";
 import { makeSession, repsFor } from "@/test/fixtures";
 import { createTempDb, type TempDb } from "@/test/tempDb";
 import { DbRepository, NotFoundError } from "./dbRepository";
-import { TeamsRepository, generateInviteCode } from "./teamsRepository";
+import { TeamsRepository } from "./teamsRepository";
 
 const LEADER = "demo-atleta";
 const MEMBER = "demo-atleta2";
 const OUTSIDER = "demo-admin";
 const THIRD = "test-third";
 const DAY = "2026-12-01";
+const EMAIL = {
+  [LEADER]: "atleta@demo.local",
+  [MEMBER]: "atleta2@demo.local",
+  [OUTSIDER]: "admin@demo.local",
+  [THIRD]: "third@test.local",
+} as const;
 
 describe("TeamsRepository", () => {
   let temp: TempDb;
@@ -35,9 +47,14 @@ describe("TeamsRepository", () => {
   /** A team led by LEADER, with MEMBER joined through an invite. */
   async function teamWithMember(name = "Equipo") {
     const { id } = await repo(LEADER).createTeam({ name, sex: "mixed" });
-    const { code } = await repo(LEADER).createInvite(id);
-    await repo(MEMBER).acceptInvite(code);
+    await join(id, MEMBER);
     return id;
+  }
+
+  /** The leader invites `userId` by email and they accept. */
+  async function join(teamId: string, userId: keyof typeof EMAIL, leader: string = LEADER) {
+    await repo(leader).inviteMember(teamId, EMAIL[userId]);
+    await repo(userId).acceptInvitation(teamId);
   }
 
   async function saveSession(userId: string, id: string, date: string, category: "bronce" | "plata", total = 66) {
@@ -72,18 +89,19 @@ describe("TeamsRepository", () => {
       await expect(outsider.listTeamSessions(id)).rejects.toBeInstanceOf(NotFoundError);
       await expect(outsider.getTeamSession(id, tsId)).rejects.toBeInstanceOf(NotFoundError);
       await expect(outsider.getRankingCandidates(id)).rejects.toBeInstanceOf(NotFoundError);
-      await expect(outsider.createInvite(id)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(outsider.inviteMember(id, EMAIL[MEMBER])).rejects.toBeInstanceOf(NotFoundError);
       await expect(outsider.removeMember(id, MEMBER)).rejects.toBeInstanceOf(NotFoundError);
       await expect(outsider.leaveTeam(id)).rejects.toBeInstanceOf(NotFoundError);
     });
 
-    it("keeps the invite hidden from members and gives every management action to the leader only", async () => {
+    it("hides pending invitations from members and gives every management action to the leader only", async () => {
       const id = await teamWithMember("Gestion");
+      await repo(LEADER).inviteMember(id, EMAIL[THIRD]);
       const member = repo(MEMBER);
-      expect((await member.getTeam(id)).invite).toBeNull();
-      expect((await repo(LEADER).getTeam(id)).invite).not.toBeNull();
-      await expect(member.createInvite(id)).rejects.toBeInstanceOf(NotLeaderError);
-      await expect(member.revokeInvites(id)).rejects.toBeInstanceOf(NotLeaderError);
+      expect((await member.getTeam(id)).invitations).toEqual([]);
+      expect((await repo(LEADER).getTeam(id)).invitations.map((i) => i.userId)).toEqual([THIRD]);
+      await expect(member.inviteMember(id, EMAIL[THIRD])).rejects.toBeInstanceOf(NotLeaderError);
+      await expect(member.cancelInvitation(id, THIRD)).rejects.toBeInstanceOf(NotLeaderError);
       await expect(member.removeMember(id, LEADER)).rejects.toBeInstanceOf(NotLeaderError);
       await expect(member.transferLeadership(id, MEMBER)).rejects.toBeInstanceOf(NotLeaderError);
       await expect(member.createTeamSession({ teamId: id, date: DAY, categoryId: "bronce" })).rejects.toBeInstanceOf(
@@ -108,7 +126,7 @@ describe("TeamsRepository", () => {
       const detail = await repo(MEMBER).getTeam(id);
       expect(detail.role).toBe("leader");
       expect(detail.members.find((m) => m.userId === LEADER)?.role).toBe("member");
-      await expect(repo(LEADER).createInvite(id)).rejects.toBeInstanceOf(NotLeaderError);
+      await expect(repo(LEADER).inviteMember(id, EMAIL[THIRD])).rejects.toBeInstanceOf(NotLeaderError);
     });
 
     it("lets members leave, makes the leader transfer first, and deletes the team when the leader is alone", async () => {
@@ -121,65 +139,126 @@ describe("TeamsRepository", () => {
     });
   });
 
-  describe("invites", () => {
-    it("generates unguessable, distinct codes", () => {
-      const codes = new Set(Array.from({ length: 50 }, generateInviteCode));
-      expect(codes.size).toBe(50);
-      for (const code of codes) expect(code).toMatch(/^[A-Za-z0-9_-]{24}$/);
-    });
-
-    it("needs an explicit accept, and accepting twice is harmless", async () => {
+  describe("invitations", () => {
+    it("invites by exact email (any case), shows it to the invitee, and needs an explicit accept", async () => {
       const { id } = await repo(LEADER).createTeam({ name: "Invite", sex: "mixed" });
-      const { code } = await repo(LEADER).createInvite(id);
-      const preview = await repo(MEMBER).previewInvite(code);
-      expect(preview).toMatchObject({ teamId: id, teamName: "Invite", memberCount: 1, alreadyMember: false });
+      await repo(LEADER).inviteMember(id, ` ${EMAIL[MEMBER].toUpperCase()} `);
+      const [mine] = (await repo(MEMBER).listMyInvitations()).filter((i) => i.teamId === id);
+      expect(mine).toMatchObject({ teamId: id, teamName: "Invite", leaderName: "Atleta Demo" });
+      expect(mine.invitedAt).toBe(clock);
+      expect(await repo(MEMBER).countMyInvitations()).toBeGreaterThanOrEqual(1);
+      // Pending is not membership.
       await expect(repo(MEMBER).getTeam(id)).rejects.toBeInstanceOf(NotFoundError);
-      await repo(MEMBER).acceptInvite(code);
-      await repo(MEMBER).acceptInvite(code);
-      expect((await repo(LEADER).getTeam(id)).members).toHaveLength(2);
-      expect((await repo(MEMBER).previewInvite(code)).alreadyMember).toBe(true);
+      const [shown] = (await repo(LEADER).getTeam(id)).invitations;
+      expect(shown).toMatchObject({ userId: MEMBER, name: "Atleta Dos", email: EMAIL[MEMBER], invitedAt: clock });
+
+      expect(await repo(MEMBER).acceptInvitation(id)).toEqual({ teamId: id });
+      expect((await repo(LEADER).getTeam(id)).members.map((m) => m.userId).sort()).toEqual([LEADER, MEMBER].sort());
+      expect((await repo(LEADER).getTeam(id)).invitations).toEqual([]);
+      expect((await repo(MEMBER).listMyInvitations()).some((i) => i.teamId === id)).toBe(false);
+      // Answered once: accepting again finds nothing pending.
+      await expect(repo(MEMBER).acceptInvitation(id)).rejects.toBeInstanceOf(NotFoundError);
+      const [row] = await temp.db.select().from(teamInvitations).where(eq(teamInvitations.teamId, id));
+      expect(row).toMatchObject({ status: "accepted", invitedBy: LEADER });
+      expect(row.respondedAt).toBeInstanceOf(Date);
     });
 
-    it("refuses unknown, revoked, replaced and expired codes with one error", async () => {
-      const { id } = await repo(LEADER).createTeam({ name: "Codes", sex: "mixed" });
-      await expect(repo(MEMBER).acceptInvite("x".repeat(24))).rejects.toBeInstanceOf(InviteInvalidError);
-
-      const first = await repo(LEADER).createInvite(id);
-      const second = await repo(LEADER).createInvite(id);
-      await expect(repo(MEMBER).acceptInvite(first.code)).rejects.toBeInstanceOf(InviteInvalidError);
-
-      await repo(LEADER).revokeInvites(id);
-      await expect(repo(MEMBER).acceptInvite(second.code)).rejects.toBeInstanceOf(InviteInvalidError);
-      expect((await repo(LEADER).getTeam(id)).invite).toBeNull();
-
-      const third = await repo(LEADER).createInvite(id);
-      expect(third.expiresAt).toBe(clock + INVITE_TTL_MS);
-      clock += INVITE_TTL_MS + 1;
-      await expect(repo(MEMBER).acceptInvite(third.code)).rejects.toBeInstanceOf(InviteInvalidError);
-      await expect(repo(MEMBER).previewInvite(third.code)).rejects.toBeInstanceOf(InviteInvalidError);
-      expect((await repo(LEADER).getTeam(id)).invite).toBeNull();
+    it("says so when no account has the email, and refuses members and guests", async () => {
+      const { id } = await repo(LEADER).createTeam({ name: "Errors", sex: "mixed" });
+      await expect(repo(LEADER).inviteMember(id, "nobody@nowhere.test")).rejects.toBeInstanceOf(UserNotFoundError);
+      await expect(repo(LEADER).inviteMember(id, EMAIL[LEADER])).rejects.toMatchObject({ code: "already_member" });
+      await expect(repo(undefined).inviteMember(id, EMAIL[MEMBER])).rejects.toBeInstanceOf(UnauthenticatedError);
+      await join(id, MEMBER);
+      await expect(repo(LEADER).inviteMember(id, EMAIL[MEMBER])).rejects.toMatchObject({ code: "already_member" });
     });
 
-    it("needs a signed-in user to accept", async () => {
-      const { id } = await repo(LEADER).createTeam({ name: "Guest", sex: "mixed" });
-      const { code } = await repo(LEADER).createInvite(id);
-      await expect(repo(undefined).acceptInvite(code)).rejects.toBeInstanceOf(UnauthenticatedError);
+    it("is idempotent while pending and does not touch the invitation", async () => {
+      const { id } = await repo(LEADER).createTeam({ name: "Idempotent", sex: "mixed" });
+      await repo(LEADER).inviteMember(id, EMAIL[THIRD]);
+      const [first] = await temp.db.select().from(teamInvitations).where(eq(teamInvitations.teamId, id));
+      clock += 1000;
+      await repo(LEADER).inviteMember(id, EMAIL[THIRD]);
+      const rows = await temp.db.select().from(teamInvitations).where(eq(teamInvitations.teamId, id));
+      expect(rows).toHaveLength(1);
+      expect(rows[0].createdAt).toEqual(first.createdAt);
+      expect((await repo(LEADER).getTeam(id)).invitations).toHaveLength(1);
     });
 
-    it("rate limits acceptance per user and reports it as data", async () => {
+    it("lets the invitee decline and the leader cancel, and either can be invited again", async () => {
+      const { id } = await repo(LEADER).createTeam({ name: "Answers", sex: "mixed" });
+      await repo(LEADER).inviteMember(id, EMAIL[MEMBER]);
+      await repo(MEMBER).declineInvitation(id);
+      expect((await temp.db.select().from(teamInvitations).where(eq(teamInvitations.teamId, id)))[0].status).toBe("declined");
+      await expect(repo(MEMBER).acceptInvitation(id)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(MEMBER).declineInvitation(id)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(MEMBER).getTeam(id)).rejects.toBeInstanceOf(NotFoundError);
+
+      clock += 1000;
+      await repo(LEADER).inviteMember(id, EMAIL[MEMBER]);
+      const [reopened] = await temp.db.select().from(teamInvitations).where(eq(teamInvitations.teamId, id));
+      expect(reopened).toMatchObject({ status: "pending", respondedAt: null });
+      await repo(LEADER).cancelInvitation(id, MEMBER);
+      expect((await temp.db.select().from(teamInvitations).where(eq(teamInvitations.teamId, id)))[0].status).toBe("cancelled");
+      // A cancelled invitation cannot be accepted, and cancelling twice finds nothing.
+      await expect(repo(MEMBER).acceptInvitation(id)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(LEADER).cancelInvitation(id, MEMBER)).rejects.toBeInstanceOf(NotFoundError);
+      expect((await repo(LEADER).getTeam(id)).invitations).toEqual([]);
+
+      await repo(LEADER).inviteMember(id, EMAIL[MEMBER]);
+      await repo(MEMBER).acceptInvitation(id);
+      expect((await repo(MEMBER).getTeam(id)).role).toBe("member");
+    });
+
+    it("cannot be answered by someone else, and a guest cannot answer", async () => {
+      const { id } = await repo(LEADER).createTeam({ name: "Private", sex: "mixed" });
+      await repo(LEADER).inviteMember(id, EMAIL[MEMBER]);
+      await expect(repo(OUTSIDER).acceptInvitation(id)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(OUTSIDER).declineInvitation(id)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(OUTSIDER).cancelInvitation(id, MEMBER)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(undefined).acceptInvitation(id)).rejects.toBeInstanceOf(UnauthenticatedError);
+      await expect(repo(undefined).countMyInvitations()).rejects.toBeInstanceOf(UnauthenticatedError);
+      expect((await temp.db.select().from(teamInvitations).where(eq(teamInvitations.teamId, id)))[0].status).toBe("pending");
+    });
+
+    it("invites a member who left again, and refuses when the team is full", async () => {
+      const id = await teamWithMember("Rejoin");
+      await repo(MEMBER).leaveTeam(id);
+      await join(id, MEMBER);
+      expect((await repo(MEMBER).getTeam(id)).role).toBe("member");
+
+      // Fill the team to its cap with direct inserts, then every way in is closed.
+      const full = (await repo(LEADER).createTeam({ name: "Full", sex: "mixed" })).id;
+      await repo(LEADER).inviteMember(full, EMAIL[THIRD]);
+      const fillers = Array.from({ length: MAX_TEAM_MEMBERS - 1 }, (_, i) => `filler-${i}`);
+      await temp.db.insert(users).values(fillers.map((f) => ({ id: f, name: f, email: `${f}@test.local` })));
+      await temp.db.insert(teamMembers).values(fillers.map((f) => ({ teamId: full, userId: f, role: "member" as const })));
+      await expect(repo(LEADER).inviteMember(full, EMAIL[MEMBER])).rejects.toMatchObject({ code: "team_full" });
+      await expect(repo(THIRD).acceptInvitation(full)).rejects.toMatchObject({ code: "team_full" });
+      await repo(THIRD).declineInvitation(full);
+    });
+
+    it("rate limits invitations per leader and reports it as data", async () => {
       const { id } = await repo(LEADER).createTeam({ name: "Limit", sex: "mixed" });
-      const { code } = await repo(LEADER).createInvite(id);
       const limiter = new DbRateLimiter(temp.db, now);
-      expect(await acceptInviteLimited(temp.db, limiter, THIRD, { code })).toEqual({ ok: true, data: { teamId: id } });
-      expect(await acceptInviteLimited(temp.db, limiter, THIRD, { code: "short" })).toEqual({ ok: false, error: "invalid" });
-      const bad = { code: "z".repeat(24) };
+      const first = await inviteMemberLimited(temp.db, limiter, LEADER, { teamId: id, email: EMAIL[THIRD] });
+      expect(first).toEqual({ ok: true, data: undefined });
+      expect(await inviteMemberLimited(temp.db, limiter, LEADER, { teamId: id, email: "bad" })).toEqual({ ok: false, error: "invalid" });
+      expect(await inviteMemberLimited(temp.db, limiter, LEADER, { teamId: id, email: "ghost@nowhere.test" })).toEqual({
+        ok: false,
+        error: "user_not_found",
+      });
       const results = [];
-      for (let i = 0; i < 12; i++) results.push(await acceptInviteLimited(temp.db, limiter, THIRD, bad));
+      for (let i = 0; i < INVITE_SEND_LEADER_RULE.limit + 1; i++) {
+        results.push(await inviteMemberLimited(temp.db, limiter, LEADER, { teamId: id, email: "ghost@nowhere.test" }));
+      }
       expect(results.at(-1)).toEqual({ ok: false, error: "rate_limited" });
-      expect(results[0]).toEqual({ ok: false, error: "invite_invalid" });
-      expect(await previewInviteLimited(temp.db, limiter, THIRD, code)).toEqual({ ok: false, error: "rate_limited" });
-      // Another user is unaffected.
-      expect((await previewInviteLimited(temp.db, limiter, MEMBER, code)).ok).toBe(true);
+      // Another leader is unaffected, and a guest is answered without counting.
+      const other = (await repo(MEMBER).createTeam({ name: "Other", sex: "mixed" })).id;
+      expect((await inviteMemberLimited(temp.db, limiter, MEMBER, { teamId: other, email: EMAIL[THIRD] })).ok).toBe(true);
+      expect(await inviteMemberLimited(temp.db, limiter, undefined, { teamId: id, email: EMAIL[THIRD] })).toEqual({
+        ok: false,
+        error: "unauthenticated",
+      });
     });
   });
 
@@ -408,8 +487,8 @@ describe("TeamsRepository", () => {
   describe("cascades", () => {
     it("deleting a team removes its invites and team sessions and nulls the links", async () => {
       const { id } = await repo(LEADER).createTeam({ name: "Cascade", sex: "mixed" });
-      const { code } = await repo(LEADER).createInvite(id);
-      await repo(MEMBER).acceptInvite(code);
+      await join(id, MEMBER);
+      await repo(LEADER).inviteMember(id, EMAIL[THIRD]);
       const tsId = await teamSession(id);
       await saveSession(MEMBER, "casc-1", DAY, "bronce");
       await repo(MEMBER).linkSession("casc-1", tsId);
@@ -418,7 +497,7 @@ describe("TeamsRepository", () => {
       expect(await repo(LEADER).leaveTeam(id)).toEqual({ deleted: true });
 
       expect(await temp.db.select().from(teamSessions).where(eq(teamSessions.teamId, id))).toHaveLength(0);
-      expect(await temp.db.select().from(teamInvites).where(eq(teamInvites.teamId, id))).toHaveLength(0);
+      expect(await temp.db.select().from(teamInvitations).where(eq(teamInvitations.teamId, id))).toHaveLength(0);
       expect(await temp.db.select().from(teamMembers).where(eq(teamMembers.teamId, id))).toHaveLength(0);
       expect((await temp.db.select().from(sessions).where(eq(sessions.id, "casc-1")))[0].teamSessionId).toBeNull();
     });
@@ -437,15 +516,14 @@ describe("TeamsRepository", () => {
       const lonely = (await repo(THIRD).createTeam({ name: "Lonely", sex: "mixed" })).id;
       const tsId = await teamSession(shared);
       await saveSession(THIRD, "acc-1", DAY, "bronce");
-      await repo(LEADER).createInvite(shared).then(({ code }) => repo(THIRD).acceptInvite(code));
+      await join(shared, THIRD);
       await repo(THIRD).linkSession("acc-1", tsId);
 
       // LEADER leads `shared` (with MEMBER and THIRD): deleting that account promotes MEMBER (joined first).
       await temp.db.insert(users).values({ id: "doomed", name: "Doomed", email: "doomed@test.local" });
       const { id: doomedTeam } = await repo("doomed").createTeam({ name: "Doomed team", sex: "mixed" });
-      const { code } = await repo("doomed").createInvite(doomedTeam);
-      await repo(MEMBER).acceptInvite(code);
-      await repo(THIRD).acceptInvite(code);
+      await join(doomedTeam, MEMBER, "doomed");
+      await join(doomedTeam, THIRD, "doomed");
 
       await new DbRepository(temp.db, "doomed").deleteAccount();
       const detail = await repo(MEMBER).getTeam(doomedTeam);

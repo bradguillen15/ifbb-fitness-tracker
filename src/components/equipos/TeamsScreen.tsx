@@ -12,16 +12,18 @@ import { TEAM_SEXES, type TeamSex } from "@/domain/teams";
 import type { CategoryId } from "@/domain/types";
 import { useI18n } from "@/hooks/useLocale";
 import { createTeamAction } from "@/server/actions/teams";
-import type { TeamSummary } from "@/server/data/teamsRepository";
+import type { MyInvitation, TeamSummary } from "@/server/data/teamsRepository";
+import { InvitationsCard } from "./InvitationsCard";
 import { usePerform } from "./usePerform";
 
-/** The signed-in user's teams plus the form to create one. */
-export function TeamsScreen({ teams }: { teams: TeamSummary[] }) {
+/** Pending invitations on top, then the signed-in user's teams and the form to create one. */
+export function TeamsScreen({ teams, invitations }: { teams: TeamSummary[]; invitations: MyInvitation[] }) {
   const { t } = useI18n();
   return (
     <>
       <PageHeader title={t.teams.title} />
       <p className="m-0 text-[13px] text-muted">{t.teams.intro}</p>
+      {invitations.length > 0 && <InvitationsCard invitations={invitations} />}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
         <section aria-label={t.teams.mine} className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
           <h2 className="font-display m-0 text-[18px] font-bold">{t.teams.mine}</h2>

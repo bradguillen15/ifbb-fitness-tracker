@@ -10,13 +10,15 @@ import { TeamsRepository } from "@/server/data/teamsRepository";
 
 export const metadata: Metadata = { title: "Equipos · Fitness Challenge Tracker" };
 
-/** Teams need an account: guests get a prompt, signed-in users get their own teams. */
+/** Teams need an account: guests get a prompt, signed-in users get their invitations and teams. */
 async function TeamsGate() {
   // Per request: the answer depends on who is signed in, never on build time.
   await connection();
   const userId = (await auth())?.user?.id;
   if (!userId) return <TeamsGuestPrompt />;
-  return <TeamsScreen teams={await new TeamsRepository(getDb(), userId).listMyTeams()} />;
+  const repository = new TeamsRepository(getDb(), userId);
+  const [teams, invitations] = await Promise.all([repository.listMyTeams(), repository.listMyInvitations()]);
+  return <TeamsScreen teams={teams} invitations={invitations} />;
 }
 
 export default function TeamsPage() {

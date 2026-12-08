@@ -20,8 +20,14 @@ export type CreateTeamInput = z.infer<typeof createTeamSchema>;
 
 export const teamIdSchema = z.object({ teamId: id });
 
-/** Invite codes are base64url; the bounds keep absurd input away from the database. */
-export const inviteCodeSchema = z.object({ code: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) });
+/** The exact account email, normalized like sign-in does (trimmed, lower case). */
+export const inviteMemberSchema = z.object({
+  teamId: id,
+  email: z.string().trim().toLowerCase().max(120).email(),
+});
+
+/** The invitee answers an invitation from their own list: it is identified by its team. */
+export const invitationRefSchema = z.object({ teamId: id });
 
 export const teamMemberSchema = z.object({ teamId: id, userId: id });
 

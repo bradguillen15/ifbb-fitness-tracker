@@ -1,12 +1,12 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, count, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import {
   categories,
   sessions,
   stationResults,
-  teamInvites,
+  teamInvitations,
   teamMembers,
   teamSessions,
   teams,
@@ -15,9 +15,7 @@ import {
 import type { CreateTeamInput, CreateTeamSessionInput } from "@/data/teamSchema";
 import { MAX_TEAM_MEMBERS } from "@/domain/limits";
 import {
-  INVITE_TTL_MS,
   canLinkSession,
-  inviteStatus,
   leaveOutcome,
   rankAttendees,
   reduceToGroupBests,
@@ -27,7 +25,7 @@ import {
   type TeamSex,
 } from "@/domain/teams";
 import type { CategoryId, SessionType, Sex } from "@/domain/types";
-import { InviteInvalidError, NotLeaderError, TeamConflictError, UnauthenticatedError } from "@/server/teams/errors";
+import { NotLeaderError, TeamConflictError, UnauthenticatedError, UserNotFoundError } from "@/server/teams/errors";
 import { InvalidDataError, NotFoundError } from "./dbRepository";
 import { deleteTeamStatements } from "./teamAccount";
 
@@ -54,16 +52,26 @@ export interface TeamDetail {
   /** The caller's role. */
   role: TeamRole;
   members: TeamMemberView[];
-  /** Only the leader sees the live invite. */
-  invite: { code: string; expiresAt: number | null } | null;
+  /** Pending invitations; only the leader sees them (empty for members). */
+  invitations: TeamInvitationView[];
 }
 
-export interface InvitePreview {
+/** A pending invitation as the leader sees it. */
+export interface TeamInvitationView {
+  userId: string;
+  name: string;
+  email: string;
+  /** Epoch milliseconds. */
+  invitedAt: number;
+}
+
+/** A pending invitation as the invitee sees it, on their teams page. */
+export interface MyInvitation {
   teamId: string;
   teamName: string;
   leaderName: string;
-  memberCount: number;
-  alreadyMember: boolean;
+  /** Epoch milliseconds. */
+  invitedAt: number;
 }
 
 export interface TeamSessionSummary {
@@ -119,13 +127,8 @@ export interface TeamRankingData {
   candidates: RankCandidate[];
 }
 
-/** An invite code nobody can guess: 144 bits from the system CSPRNG. */
-export function generateInviteCode(): string {
-  return randomBytes(18).toString("base64url");
-}
-
 /**
- * Teams (members, invites, team sessions, linking and rankings), bound to one signed-in user.
+ * Teams (members, invitations, team sessions, linking and rankings), bound to one signed-in user.
  * Every method re-checks membership (reads) or leadership (management) in the database;
  * `userId` must come from the authenticated session, never from client input. A team the
  * caller does not belong to is reported as "not found", the same as one that does not exist.
@@ -218,7 +221,7 @@ export class TeamsRepository {
       sex: team.sex,
       role,
       members,
-      invite: role === "leader" ? await this.activeInvite(teamId) : null,
+      invitations: role === "leader" ? await this.pendingInvitations(teamId) : [],
     };
   }
 
@@ -272,93 +275,138 @@ export class TeamsRepository {
     ]);
   }
 
-  // -- invites --------------------------------------------------------------
+  // -- invitations ----------------------------------------------------------
 
-  private async activeInvite(teamId: string): Promise<{ code: string; expiresAt: number | null } | null> {
-    const now = this.now();
-    const [invite] = await this.db
-      .select({ code: teamInvites.code, expiresAt: teamInvites.expiresAt })
-      .from(teamInvites)
-      .where(
-        and(
-          eq(teamInvites.teamId, teamId),
-          isNull(teamInvites.revokedAt),
-          or(isNull(teamInvites.expiresAt), gt(teamInvites.expiresAt, now)),
-        ),
-      )
-      .orderBy(desc(teamInvites.createdAt), desc(teamInvites.id))
-      .limit(1);
-    return invite ?? null;
+  private async pendingInvitations(teamId: string): Promise<TeamInvitationView[]> {
+    const rows = await this.db
+      .select({
+        userId: users.id,
+        name: users.name,
+        email: users.email,
+        invitedAt: teamInvitations.createdAt,
+      })
+      .from(teamInvitations)
+      .innerJoin(users, eq(users.id, teamInvitations.userId))
+      .where(and(eq(teamInvitations.teamId, teamId), eq(teamInvitations.status, "pending")))
+      .orderBy(desc(teamInvitations.createdAt), asc(users.name), asc(users.id));
+    return rows.map((r) => ({ ...r, invitedAt: r.invitedAt.getTime() }));
   }
 
-  /** New link for the team; any earlier link stops working. */
-  async createInvite(teamId: string): Promise<{ code: string; expiresAt: number }> {
-    await this.requireLeader(teamId);
-    const now = this.now();
-    const code = generateInviteCode();
-    const expiresAt = now + INVITE_TTL_MS;
-    await this.runBatch([
-      this.db
-        .update(teamInvites)
-        .set({ revokedAt: now })
-        .where(and(eq(teamInvites.teamId, teamId), isNull(teamInvites.revokedAt))),
-      this.db.insert(teamInvites).values({ id: randomUUID(), teamId, code, expiresAt }),
-    ]);
-    return { code, expiresAt };
-  }
-
-  async revokeInvites(teamId: string): Promise<void> {
-    await this.requireLeader(teamId);
-    await this.db
-      .update(teamInvites)
-      .set({ revokedAt: this.now() })
-      .where(and(eq(teamInvites.teamId, teamId), isNull(teamInvites.revokedAt)));
-  }
-
-  private async findValidInvite(code: string): Promise<{ teamId: string }> {
-    const [invite] = await this.db
-      .select({ teamId: teamInvites.teamId, expiresAt: teamInvites.expiresAt, revokedAt: teamInvites.revokedAt })
-      .from(teamInvites)
-      .where(eq(teamInvites.code, code));
-    if (!invite || inviteStatus(invite, this.now()) !== "active") throw new InviteInvalidError();
-    return invite;
-  }
-
-  /** What the join page shows before the user accepts. Requires a signed-in user. */
-  async previewInvite(code: string): Promise<InvitePreview> {
+  /**
+   * The leader invites an existing account by its exact email. Idempotent while an invitation is
+   * pending; someone who is already a member cannot be invited. Inviting again after a decline, a
+   * cancellation or a departure reopens the invitation as pending.
+   */
+  async inviteMember(teamId: string, email: string): Promise<void> {
     const userId = this.actor();
-    const { teamId } = await this.findValidInvite(code);
-    const [team] = await this.db.select({ name: teams.name }).from(teams).where(eq(teams.id, teamId));
-    const [leader] = await this.db
-      .select({ name: users.name })
-      .from(teamMembers)
-      .innerJoin(users, eq(users.id, teamMembers.userId))
-      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.role, "leader")));
-    const [mine] = await this.db
+    await this.requireLeader(teamId);
+    const [target] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email.trim().toLowerCase()));
+    if (!target) throw new UserNotFoundError();
+    const [member] = await this.db
       .select({ userId: teamMembers.userId })
       .from(teamMembers)
-      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
-    return {
-      teamId,
-      teamName: team?.name ?? "",
-      leaderName: leader?.name ?? "",
-      memberCount: await this.memberCount(teamId),
-      alreadyMember: Boolean(mine),
-    };
+      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, target.id)));
+    if (member) throw new TeamConflictError("That person is already in the team", "already_member");
+    const [existing] = await this.db
+      .select({ status: teamInvitations.status })
+      .from(teamInvitations)
+      .where(and(eq(teamInvitations.teamId, teamId), eq(teamInvitations.userId, target.id)));
+    if (existing?.status === "pending") return;
+    if ((await this.memberCount(teamId)) >= MAX_TEAM_MEMBERS) throw new TeamConflictError("The team is full", "team_full");
+    await this.db
+      .insert(teamInvitations)
+      .values({ teamId, userId: target.id, invitedBy: userId, createdAt: new Date(this.now()) })
+      .onConflictDoUpdate({
+        target: [teamInvitations.teamId, teamInvitations.userId],
+        set: { status: "pending", invitedBy: userId, createdAt: new Date(this.now()), respondedAt: null },
+      });
   }
 
-  /** The invitee accepts explicitly. Accepting twice is harmless. */
-  async acceptInvite(code: string): Promise<{ teamId: string }> {
+  /** The leader withdraws a pending invitation. */
+  async cancelInvitation(teamId: string, invitedUserId: string): Promise<void> {
+    await this.requireLeader(teamId);
+    await this.closeInvitation(teamId, invitedUserId, "cancelled");
+  }
+
+  /** The invitee says no. */
+  async declineInvitation(teamId: string): Promise<void> {
+    await this.closeInvitation(teamId, this.actor(), "declined");
+  }
+
+  private async closeInvitation(teamId: string, invitedUserId: string, status: "declined" | "cancelled"): Promise<void> {
+    const closed = await this.db
+      .update(teamInvitations)
+      .set({ status, respondedAt: new Date(this.now()) })
+      .where(
+        and(
+          eq(teamInvitations.teamId, teamId),
+          eq(teamInvitations.userId, invitedUserId),
+          eq(teamInvitations.status, "pending"),
+        ),
+      )
+      .returning({ teamId: teamInvitations.teamId });
+    if (closed.length === 0) throw new NotFoundError("Invitation");
+  }
+
+  /** The invitee accepts a pending invitation and joins as a member. */
+  async acceptInvitation(teamId: string): Promise<{ teamId: string }> {
     const userId = this.actor();
-    const { teamId } = await this.findValidInvite(code);
+    const [invitation] = await this.db
+      .select({ status: teamInvitations.status })
+      .from(teamInvitations)
+      .where(and(eq(teamInvitations.teamId, teamId), eq(teamInvitations.userId, userId)));
+    if (invitation?.status !== "pending") throw new NotFoundError("Invitation");
     const [existing] = await this.db
       .select({ userId: teamMembers.userId })
       .from(teamMembers)
       .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
-    if (existing) return { teamId };
-    if ((await this.memberCount(teamId)) >= MAX_TEAM_MEMBERS) throw new TeamConflictError("The team is full");
-    await this.db.insert(teamMembers).values({ teamId, userId, role: "member" }).onConflictDoNothing();
+    if (!existing && (await this.memberCount(teamId)) >= MAX_TEAM_MEMBERS) {
+      throw new TeamConflictError("The team is full", "team_full");
+    }
+    await this.runBatch([
+      this.db.insert(teamMembers).values({ teamId, userId, role: "member" }).onConflictDoNothing(),
+      this.db
+        .update(teamInvitations)
+        .set({ status: "accepted", respondedAt: new Date(this.now()) })
+        .where(
+          and(
+            eq(teamInvitations.teamId, teamId),
+            eq(teamInvitations.userId, userId),
+            eq(teamInvitations.status, "pending"),
+          ),
+        ),
+    ]);
     return { teamId };
+  }
+
+  /** My pending invitations, newest first, for the top of the teams page. */
+  async listMyInvitations(): Promise<MyInvitation[]> {
+    const userId = this.actor();
+    const rows = await this.db
+      .select({
+        teamId: teams.id,
+        teamName: teams.name,
+        leaderName: sql<string>`coalesce((select u.name from team_members m join users u on u.id = m.user_id where m.team_id = teams.id and m.role = 'leader' limit 1), '')`,
+        invitedAt: teamInvitations.createdAt,
+      })
+      .from(teamInvitations)
+      .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
+      .where(and(eq(teamInvitations.userId, userId), eq(teamInvitations.status, "pending")))
+      .orderBy(desc(teamInvitations.createdAt), asc(teams.name), asc(teams.id));
+    return rows.map((r) => ({ ...r, invitedAt: r.invitedAt.getTime() }));
+  }
+
+  /** How many invitations wait for me; one cheap query for the navigation badge. */
+  async countMyInvitations(): Promise<number> {
+    const userId = this.actor();
+    const [row] = await this.db
+      .select({ n: count() })
+      .from(teamInvitations)
+      .where(and(eq(teamInvitations.userId, userId), eq(teamInvitations.status, "pending")));
+    return row?.n ?? 0;
   }
 
   // -- team sessions --------------------------------------------------------

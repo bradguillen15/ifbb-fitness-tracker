@@ -7,18 +7,16 @@ export type TeamRole = (typeof TEAM_ROLES)[number];
 export const TEAM_SEXES = ["male", "female", "mixed"] as const;
 export type TeamSex = (typeof TEAM_SEXES)[number];
 
-/** How long an invite link works after it is created. */
-export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Life of an in-app invitation. Only `pending` can still be answered; the other three are final
+ * until the leader invites the same person again (which reopens it as `pending`). Invitations
+ * never expire.
+ */
+export const INVITATION_STATUSES = ["pending", "accepted", "declined", "cancelled"] as const;
+export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
 
-export type InviteStatus = "active" | "expired" | "revoked";
-
-export function inviteStatus(
-  invite: { expiresAt: number | null; revokedAt: number | null },
-  now: number,
-): InviteStatus {
-  if (invite.revokedAt !== null) return "revoked";
-  if (invite.expiresAt !== null && invite.expiresAt <= now) return "expired";
-  return "active";
+export function isInvitationOpen(status: InvitationStatus): boolean {
+  return status === "pending";
 }
 
 /** A session may be linked to a team session only on the same date and in the same category. */
