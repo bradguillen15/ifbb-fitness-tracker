@@ -82,7 +82,8 @@ export const teamMembers = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["leader", "member"] }).notNull(),
+    /** leader | subleader | member (TEAM_ROLES). Plain text with no CHECK, so new roles need no migration. */
+    role: text("role", { enum: ["leader", "subleader", "member"] }).notNull(),
     joinedAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],

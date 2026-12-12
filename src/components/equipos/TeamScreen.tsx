@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { useI18n } from "@/hooks/useLocale";
-import type { RankCandidate } from "@/domain/teams";
+import { canManageTeam, type RankCandidate } from "@/domain/teams";
 import type { TeamDetail, TeamSessionSummary } from "@/server/data/teamsRepository";
 import { InviteCard } from "./InviteCard";
 import { LeaveButton } from "./LeaveButton";
@@ -28,11 +28,11 @@ export function TeamScreen({ team, sessions, ranking, currentUserId }: TeamScree
         ← {t.teams.back}
       </Link>
       <PageHeader title={team.name} />
-      <p className="m-0 text-[13px] text-muted">{team.role === "leader" ? t.teams.roleLeader : t.teams.roleMember}</p>
+      <p className="m-0 text-[13px] text-muted">{t.teams.roles[team.role]}</p>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
         <div className="flex flex-col gap-4 lg:gap-6">
           <MembersCard team={team} currentUserId={currentUserId} />
-          {team.role === "leader" && <InviteCard team={team} />}
+          {canManageTeam(team.role) && <InviteCard team={team} />}
         </div>
         <div className="flex flex-col gap-4 lg:gap-6">
           <RankingCard candidates={ranking} />

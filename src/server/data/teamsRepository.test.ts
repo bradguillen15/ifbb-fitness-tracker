@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { MAX_TEAM_MEMBERS } from "@/domain/limits";
-import { rankAttendees } from "@/domain/teams";
+import { canManageTeam, canRemoveMember, canSetRole, canTransferLeadership, rankAttendees, TEAM_ROLES } from "@/domain/teams";
 import { sessions, teamInvitations, teamMembers, teamSessions, teams, users } from "@/db/schema";
 import { seedDatabase } from "@/db/seed/seed";
 import {
-  NotLeaderError,
+  ForbiddenError,
   TeamConflictError,
   UnauthenticatedError,
   UserNotFoundError,
@@ -16,19 +16,21 @@ import { DbRateLimiter } from "@/server/security/rateLimit";
 import type { CategoryId } from "@/domain/types";
 import { makeSession, repsFor } from "@/test/fixtures";
 import { createTempDb, type TempDb } from "@/test/tempDb";
-import { DbRepository, NotFoundError } from "./dbRepository";
+import { DbRepository, InvalidDataError, NotFoundError } from "./dbRepository";
 import { TeamsRepository } from "./teamsRepository";
 
 const LEADER = "demo-atleta";
 const MEMBER = "demo-atleta2";
 const OUTSIDER = "demo-admin";
 const THIRD = "test-third";
+const FOURTH = "test-fourth";
 const DAY = "2026-12-01";
 const EMAIL = {
   [LEADER]: "atleta@demo.local",
   [MEMBER]: "atleta2@demo.local",
   [OUTSIDER]: "admin@demo.local",
   [THIRD]: "third@test.local",
+  [FOURTH]: "fourth@test.local",
 } as const;
 
 describe("TeamsRepository", () => {
@@ -40,9 +42,10 @@ describe("TeamsRepository", () => {
   beforeAll(async () => {
     temp = await createTempDb();
     await seedDatabase(temp.db, { bcryptRounds: 4 });
-    await temp.db
-      .insert(users)
-      .values({ id: THIRD, name: "Tercero", email: "third@test.local", sex: "male", mainCategory: "bronce" });
+    await temp.db.insert(users).values([
+      { id: THIRD, name: "Tercero", email: "third@test.local", sex: "male", mainCategory: "bronce" },
+      { id: FOURTH, name: "Cuarta", email: "fourth@test.local", sex: "female", mainCategory: "plata" },
+    ]);
   });
   afterAll(() => temp.cleanup());
 
@@ -101,12 +104,12 @@ describe("TeamsRepository", () => {
       const member = repo(MEMBER);
       expect((await member.getTeam(id)).invitations).toEqual([]);
       expect((await repo(LEADER).getTeam(id)).invitations.map((i) => i.userId)).toEqual([THIRD]);
-      await expect(member.inviteMember(id, EMAIL[THIRD])).rejects.toBeInstanceOf(NotLeaderError);
-      await expect(member.cancelInvitation(id, THIRD)).rejects.toBeInstanceOf(NotLeaderError);
-      await expect(member.removeMember(id, LEADER)).rejects.toBeInstanceOf(NotLeaderError);
-      await expect(member.transferLeadership(id, MEMBER)).rejects.toBeInstanceOf(NotLeaderError);
+      await expect(member.inviteMember(id, EMAIL[THIRD])).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(member.cancelInvitation(id, THIRD)).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(member.removeMember(id, LEADER)).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(member.transferLeadership(id, MEMBER)).rejects.toBeInstanceOf(ForbiddenError);
       await expect(member.createTeamSession({ teamId: id, date: DAY })).rejects.toBeInstanceOf(
-        NotLeaderError,
+        ForbiddenError,
       );
     });
 
@@ -119,7 +122,7 @@ describe("TeamsRepository", () => {
       await expect(repo(LEADER).removeMember(id, LEADER)).rejects.toBeInstanceOf(TeamConflictError);
     });
 
-    it("transfers leadership to a member only", async () => {
+    it("transfers leadership to a member of the team only", async () => {
       const id = await teamWithMember("Transfer");
       await expect(repo(LEADER).transferLeadership(id, OUTSIDER)).rejects.toBeInstanceOf(NotFoundError);
       await expect(repo(LEADER).transferLeadership(id, LEADER)).rejects.toBeInstanceOf(TeamConflictError);
@@ -127,7 +130,7 @@ describe("TeamsRepository", () => {
       const detail = await repo(MEMBER).getTeam(id);
       expect(detail.role).toBe("leader");
       expect(detail.members.find((m) => m.userId === LEADER)?.role).toBe("member");
-      await expect(repo(LEADER).inviteMember(id, EMAIL[THIRD])).rejects.toBeInstanceOf(NotLeaderError);
+      await expect(repo(LEADER).inviteMember(id, EMAIL[THIRD])).rejects.toBeInstanceOf(ForbiddenError);
     });
 
     it("lets members leave, makes the leader transfer first, and deletes the team when the leader is alone", async () => {
@@ -140,18 +143,252 @@ describe("TeamsRepository", () => {
     });
   });
 
+  describe("roles", () => {
+    /** LEADER leads; MEMBER is appointed sub-leader; THIRD and FOURTH are plain members (joined in that order). */
+    async function teamWithRoles(name: string) {
+      const id = await teamWithMember(name);
+      await join(id, THIRD);
+      await join(id, FOURTH);
+      await joinedInOrder(id, [LEADER, MEMBER, THIRD, FOURTH]);
+      await repo(LEADER).setMemberRole(id, MEMBER, "subleader");
+      return id;
+    }
+    const roleOf = async (teamId: string, userId: string) =>
+      (
+        await temp.db
+          .select({ role: teamMembers.role })
+          .from(teamMembers)
+          .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)))
+      )[0]?.role;
+    /** Join dates have a one-second resolution: pin them so the order of the members list is not a coin toss. */
+    const joinedInOrder = async (teamId: string, userIds: string[]) => {
+      for (const [index, userId] of userIds.entries()) {
+        await temp.db
+          .update(teamMembers)
+          .set({ joinedAt: new Date(1_700_000_000_000 + index * 60_000) })
+          .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)));
+      }
+    };
+    const leaders = async (teamId: string) =>
+      (await temp.db.select().from(teamMembers).where(eq(teamMembers.teamId, teamId))).filter((m) => m.role === "leader");
+
+    it("lets the leader appoint and dismiss a sub-leader, who stays in the team, and lists leader, sub-leaders, members", async () => {
+      const id = await teamWithMember("Appoint");
+      await join(id, THIRD);
+      await join(id, FOURTH);
+      await joinedInOrder(id, [LEADER, MEMBER, THIRD, FOURTH]);
+      // Appointing the last to join puts them before the members who joined earlier.
+      await repo(LEADER).setMemberRole(id, FOURTH, "subleader");
+      let detail = await repo(THIRD).getTeam(id);
+      expect(detail.members.map((m) => [m.userId, m.role])).toEqual([
+        [LEADER, "leader"],
+        [FOURTH, "subleader"],
+        [MEMBER, "member"],
+        [THIRD, "member"],
+      ]);
+      expect((await repo(FOURTH).listMyTeams()).find((team) => team.id === id)?.role).toBe("subleader");
+      // Twice is harmless.
+      await repo(LEADER).setMemberRole(id, FOURTH, "subleader");
+
+      await repo(LEADER).setMemberRole(id, FOURTH, "member");
+      detail = await repo(THIRD).getTeam(id);
+      expect(detail.members.map((m) => [m.userId, m.role])).toEqual([
+        [LEADER, "leader"],
+        [MEMBER, "member"],
+        [THIRD, "member"],
+        [FOURTH, "member"],
+      ]);
+      await repo(LEADER).setMemberRole(id, FOURTH, "member");
+      expect(await leaders(id)).toHaveLength(1);
+    });
+
+    it("refuses role changes to anyone but the leader, on the leader, on oneself and on strangers", async () => {
+      const id = await teamWithRoles("RoleRules");
+      const sub = repo(MEMBER);
+      await expect(sub.setMemberRole(id, THIRD, "subleader")).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(repo(THIRD).setMemberRole(id, FOURTH, "subleader")).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(sub.setMemberRole(id, MEMBER, "member")).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(repo(LEADER).setMemberRole(id, LEADER, "member")).rejects.toBeInstanceOf(TeamConflictError);
+      await expect(repo(LEADER).setMemberRole(id, OUTSIDER, "subleader")).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(OUTSIDER).setMemberRole(id, THIRD, "subleader")).rejects.toBeInstanceOf(NotFoundError);
+      await expect(repo(undefined).setMemberRole(id, THIRD, "subleader")).rejects.toBeInstanceOf(UnauthenticatedError);
+      // "leader" is not a role anyone can be given: the repository refuses it even without the schema.
+      await expect(repo(LEADER).setMemberRole(id, THIRD, "leader" as never)).rejects.toBeInstanceOf(InvalidDataError);
+      expect(await roleOf(id, THIRD)).toBe("member");
+      expect(await leaders(id)).toHaveLength(1);
+    });
+
+    it("gives a sub-leader the day-to-day management: invite, cancel, team sessions, removing plain members", async () => {
+      const id = await teamWithRoles("SubPowers");
+      const sub = repo(MEMBER);
+      await temp.db.insert(users).values({ id: "sub-guest", name: "Invitada", email: "sub-guest@test.local" });
+
+      await sub.inviteMember(id, "sub-guest@test.local");
+      // The invitee sees who actually invited, and the leader sees the pending invitation too.
+      const mine = (await repo("sub-guest").listMyInvitations()).find((i) => i.teamId === id);
+      expect(mine?.inviterName).toBe("Atleta Dos");
+      expect((await sub.getTeam(id)).invitations.map((i) => i.userId)).toEqual(["sub-guest"]);
+      expect((await repo(LEADER).getTeam(id)).invitations.map((i) => i.userId)).toEqual(["sub-guest"]);
+      await sub.cancelInvitation(id, "sub-guest");
+      expect((await sub.getTeam(id)).invitations).toEqual([]);
+
+      const tsId = (await sub.createTeamSession({ teamId: id, date: DAY })).id;
+      await sub.deleteTeamSession(id, tsId);
+
+      await sub.removeMember(id, THIRD);
+      await expect(repo(THIRD).getTeam(id)).rejects.toBeInstanceOf(NotFoundError);
+      // Still a sub-leader, and the leader is untouched.
+      expect(await roleOf(id, MEMBER)).toBe("subleader");
+      expect(await roleOf(id, LEADER)).toBe("leader");
+    });
+
+    it("keeps leader-only actions away from sub-leaders and plain members, and plain members out of management", async () => {
+      const id = await teamWithRoles("SubLimits");
+      const other = (await repo(LEADER).createTeam({ name: "Other sub" })).id;
+      await join(other, MEMBER);
+      await repo(LEADER).setMemberRole(other, MEMBER, "subleader");
+      await join(other, THIRD);
+      await repo(LEADER).setMemberRole(other, THIRD, "subleader");
+
+      const sub = repo(MEMBER);
+      await expect(sub.removeMember(id, LEADER)).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(repo(MEMBER).removeMember(other, THIRD)).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(sub.removeMember(id, MEMBER)).rejects.toBeInstanceOf(TeamConflictError);
+      await expect(sub.transferLeadership(id, THIRD)).rejects.toBeInstanceOf(ForbiddenError);
+
+      const plain = repo(THIRD);
+      for (const attempt of [
+        () => plain.inviteMember(id, EMAIL[OUTSIDER]),
+        () => plain.cancelInvitation(id, OUTSIDER),
+        () => plain.createTeamSession({ teamId: id, date: DAY }),
+        () => plain.deleteTeamSession(id, "nope"),
+        () => plain.removeMember(id, FOURTH),
+        () => plain.setMemberRole(id, FOURTH, "subleader"),
+        () => plain.transferLeadership(id, FOURTH),
+      ]) {
+        await expect(attempt()).rejects.toBeInstanceOf(ForbiddenError);
+      }
+      expect(await roleOf(id, LEADER)).toBe("leader");
+    });
+
+    it("hands the leadership to a sub-leader or a member, and the former leader becomes a plain member", async () => {
+      const id = await teamWithRoles("HandOver");
+      await repo(LEADER).transferLeadership(id, MEMBER);
+      let detail = await repo(MEMBER).getTeam(id);
+      expect(detail.role).toBe("leader");
+      expect(detail.members.map((m) => [m.userId, m.role])).toEqual([
+        [MEMBER, "leader"],
+        [LEADER, "member"],
+        [THIRD, "member"],
+        [FOURTH, "member"],
+      ]);
+      expect(await leaders(id)).toHaveLength(1);
+      // The former leader lost every power at once.
+      await expect(repo(LEADER).transferLeadership(id, THIRD)).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(repo(LEADER).inviteMember(id, EMAIL[OUTSIDER])).rejects.toBeInstanceOf(ForbiddenError);
+
+      await repo(MEMBER).transferLeadership(id, THIRD);
+      detail = await repo(THIRD).getTeam(id);
+      expect(detail.members.find((m) => m.role === "leader")?.userId).toBe(THIRD);
+      expect(await leaders(id)).toHaveLength(1);
+    });
+
+    it("always leaves exactly one leader when role changes race", async () => {
+      const id = await teamWithRoles("Race");
+      const outcomes = await Promise.allSettled([
+        repo(LEADER).transferLeadership(id, THIRD),
+        repo(LEADER).transferLeadership(id, FOURTH),
+        repo(LEADER).setMemberRole(id, THIRD, "subleader"),
+        repo(LEADER).setMemberRole(id, FOURTH, "subleader"),
+        repo(MEMBER).removeMember(id, LEADER),
+      ]);
+      expect(await leaders(id)).toHaveLength(1);
+      // The two competing hand-overs cannot both win.
+      expect(outcomes.slice(0, 2).filter((o) => o.status === "fulfilled")).toHaveLength(1);
+      expect(outcomes[4].status).toBe("rejected");
+    });
+
+    it("lets a sub-leader leave freely", async () => {
+      const id = await teamWithRoles("SubLeaves");
+      expect(await repo(MEMBER).leaveTeam(id)).toEqual({ deleted: false });
+      await expect(repo(MEMBER).getTeam(id)).rejects.toBeInstanceOf(NotFoundError);
+      expect(await roleOf(id, LEADER)).toBe("leader");
+    });
+
+    it("hands a team whose leader deletes their account to the longest-standing sub-leader, before any member", async () => {
+      await temp.db.insert(users).values({ id: "heir-boss", name: "Jefe", email: "heir-boss@test.local" });
+      const { id } = await repo("heir-boss").createTeam({ name: "Heir boss" });
+      for (const userId of [THIRD, FOURTH, MEMBER] as const) await join(id, userId, "heir-boss");
+      // THIRD is the oldest member but a plain one; FOURTH is the older sub-leader.
+      await joinedInOrder(id, ["heir-boss", THIRD, FOURTH, MEMBER]);
+      await repo("heir-boss").setMemberRole(id, MEMBER, "subleader");
+      await repo("heir-boss").setMemberRole(id, FOURTH, "subleader");
+
+      await new DbRepository(temp.db, "heir-boss").deleteAccount();
+      expect(await roleOf(id, FOURTH)).toBe("leader");
+      expect(await roleOf(id, MEMBER)).toBe("subleader");
+      expect(await roleOf(id, THIRD)).toBe("member");
+      expect(await leaders(id)).toHaveLength(1);
+    });
+
+    it("exposes the permission rules as pure functions of the role", () => {
+      expect(TEAM_ROLES).toEqual(["leader", "subleader", "member"]);
+      expect(TEAM_ROLES.map(canManageTeam)).toEqual([true, true, false]);
+      expect(canRemoveMember("leader", "subleader") && canRemoveMember("subleader", "member")).toBe(true);
+      expect(canSetRole("leader", "member", "subleader") && canTransferLeadership("leader", "subleader")).toBe(true);
+    });
+  });
+
+  describe("emails never leave the team", () => {
+    it("serializes no email in any team payload, for the leader, a sub-leader and a member", async () => {
+      const id = await teamWithMember("Privacy");
+      await join(id, THIRD);
+      await repo(LEADER).setMemberRole(id, MEMBER, "subleader");
+      await repo(MEMBER).inviteMember(id, EMAIL[FOURTH]);
+      const tsId = (await repo(LEADER).createTeamSession({ teamId: id, date: "2026-12-14", name: "Privacidad" })).id;
+      await saveSession(THIRD, "priv-t", "2026-12-14", "bronce", 90);
+      await repo(THIRD).linkSession("priv-t", tsId);
+
+      const everything = async (userId: string) => ({
+        team: await repo(userId).getTeam(id),
+        teams: await repo(userId).listMyTeams(),
+        session: await repo(userId).getTeamSession(id, tsId),
+        sessions: await repo(userId).listTeamSessions(id),
+        ranking: await repo(userId).getRankingCandidates(id),
+        links: await repo(userId).listMySessionTeamLinks(),
+        mine: await repo(userId).listMyInvitations(),
+      });
+      for (const userId of [LEADER, MEMBER, THIRD]) {
+        const payload = await everything(userId);
+        const text = JSON.stringify(payload);
+        expect(text, `payload of ${userId}`).not.toContain("@");
+        expect(text).not.toMatch(/test\.local|demo\.local/);
+        // The payloads are not trivially empty.
+        expect(payload.team.members).toHaveLength(3);
+        expect(payload.session.attendees).toHaveLength(1);
+      }
+      // The pending invitation shows name and date to leader and sub-leader, nothing else about the account.
+      expect((await repo(LEADER).getTeam(id)).invitations).toEqual([
+        { userId: FOURTH, name: "Cuarta", invitedAt: clock },
+      ]);
+      expect((await repo(THIRD).getTeam(id)).invitations).toEqual([]);
+      // The invitee sees names and the team, not the email of whoever invited.
+      expect(JSON.stringify(await repo(FOURTH).listMyInvitations())).not.toContain("@");
+    });
+  });
+
   describe("invitations", () => {
     it("invites by exact email (any case), shows it to the invitee, and needs an explicit accept", async () => {
       const { id } = await repo(LEADER).createTeam({ name: "Invite" });
       await repo(LEADER).inviteMember(id, ` ${EMAIL[MEMBER].toUpperCase()} `);
       const [mine] = (await repo(MEMBER).listMyInvitations()).filter((i) => i.teamId === id);
-      expect(mine).toMatchObject({ teamId: id, teamName: "Invite", leaderName: "Atleta Demo" });
+      expect(mine).toMatchObject({ teamId: id, teamName: "Invite", inviterName: "Atleta Demo" });
       expect(mine.invitedAt).toBe(clock);
       expect(await repo(MEMBER).countMyInvitations()).toBeGreaterThanOrEqual(1);
       // Pending is not membership.
       await expect(repo(MEMBER).getTeam(id)).rejects.toBeInstanceOf(NotFoundError);
       const [shown] = (await repo(LEADER).getTeam(id)).invitations;
-      expect(shown).toMatchObject({ userId: MEMBER, name: "Atleta Dos", email: EMAIL[MEMBER], invitedAt: clock });
+      expect(shown).toEqual({ userId: MEMBER, name: "Atleta Dos", invitedAt: clock });
 
       expect(await repo(MEMBER).acceptInvitation(id)).toEqual({ teamId: id });
       expect((await repo(LEADER).getTeam(id)).members.map((m) => m.userId).sort()).toEqual([LEADER, MEMBER].sort());
@@ -269,7 +506,7 @@ describe("TeamsRepository", () => {
       const tsId = await teamSession(id);
       const [listed] = await repo(MEMBER).listTeamSessions(id);
       expect(listed).toMatchObject({ id: tsId, date: DAY, name: null, attendeeCount: 0, attended: false });
-      await expect(repo(MEMBER).deleteTeamSession(id, tsId)).rejects.toBeInstanceOf(NotLeaderError);
+      await expect(repo(MEMBER).deleteTeamSession(id, tsId)).rejects.toBeInstanceOf(ForbiddenError);
       await repo(LEADER).deleteTeamSession(id, tsId);
       expect(await repo(LEADER).listTeamSessions(id)).toEqual([]);
     });

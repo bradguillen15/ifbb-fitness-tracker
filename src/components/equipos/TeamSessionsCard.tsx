@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { TextField } from "@/components/ui/TextField";
 import { formatDate, todayISO } from "@/domain/dates";
 import { MAX_TEAM_NAME_LENGTH } from "@/domain/limits";
+import { canManageTeam } from "@/domain/teams";
 import { useI18n } from "@/hooks/useLocale";
 import { createTeamSessionAction, deleteTeamSessionAction } from "@/server/actions/teams";
 import type { TeamDetail, TeamSessionSummary } from "@/server/data/teamsRepository";
@@ -13,12 +14,12 @@ import { usePerform } from "./usePerform";
 
 const fieldClass = "h-11 rounded-[10px] border border-border bg-bg px-3 text-[14px] text-text font-[inherit]";
 
-/** Team sessions with their attendance; the leader creates and deletes them. */
+/** Team sessions with their attendance; the leader and the sub-leaders create and delete them. */
 export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; sessions: TeamSessionSummary[] }) {
   const { t, locale } = useI18n();
   const { perform, busy } = usePerform();
   const [deleting, setDeleting] = useState<TeamSessionSummary | null>(null);
-  const isLeader = team.role === "leader";
+  const canManage = canManageTeam(team.role);
   const label = (s: TeamSessionSummary) => s.name ?? t.teams.sessionLabel(formatDate(s.date, locale));
 
   return (
@@ -50,7 +51,7 @@ export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; session
                 >
                   {t.teams.openSession}
                 </Link>
-                {isLeader && (
+                {canManage && (
                   <button
                     type="button"
                     disabled={busy}
@@ -66,7 +67,7 @@ export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; session
           ))}
         </ul>
       )}
-      {isLeader && <NewTeamSessionForm team={team} />}
+      {canManage && <NewTeamSessionForm team={team} />}
       <ConfirmDialog
         open={deleting !== null}
         title={t.teams.deleteSessionTitle}

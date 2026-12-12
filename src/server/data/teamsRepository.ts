@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import {
@@ -14,15 +15,22 @@ import {
 import type { CreateTeamInput, CreateTeamSessionInput } from "@/data/teamSchema";
 import { MAX_TEAM_MEMBERS } from "@/domain/limits";
 import {
+  ASSIGNABLE_ROLES,
+  ROLE_ORDER,
   canLinkSession,
+  canManageTeam,
+  canRemoveMember,
+  canSetRole,
+  canTransferLeadership,
   leaveOutcome,
   reduceToGroupBests,
+  type AssignableRole,
   type RankCandidate,
   type TeamRole,
 } from "@/domain/teams";
 import type { CategoryId, SessionType, Sex } from "@/domain/types";
-import { NotLeaderError, TeamConflictError, UnauthenticatedError, UserNotFoundError } from "@/server/teams/errors";
-import { NotFoundError } from "./dbRepository";
+import { ForbiddenError, TeamConflictError, UnauthenticatedError, UserNotFoundError } from "@/server/teams/errors";
+import { InvalidDataError, NotFoundError } from "./dbRepository";
 import { deleteTeamStatements } from "./teamAccount";
 
 export interface TeamSummary {
@@ -44,15 +52,14 @@ export interface TeamDetail {
   /** The caller's role. */
   role: TeamRole;
   members: TeamMemberView[];
-  /** Pending invitations; only the leader sees them (empty for members). */
+  /** Pending invitations; the leader and the sub-leaders see them (empty for members). */
   invitations: TeamInvitationView[];
 }
 
-/** A pending invitation as the leader sees it. */
+/** A pending invitation as the leader and sub-leaders see it: name and date, never the email. */
 export interface TeamInvitationView {
   userId: string;
   name: string;
-  email: string;
   /** Epoch milliseconds. */
   invitedAt: number;
 }
@@ -61,7 +68,8 @@ export interface TeamInvitationView {
 export interface MyInvitation {
   teamId: string;
   teamName: string;
-  leaderName: string;
+  /** Who actually sent the invitation (the leader or a sub-leader). */
+  inviterName: string;
   /** Epoch milliseconds. */
   invitedAt: number;
 }
@@ -129,7 +137,7 @@ export interface TeamRankingData {
 
 /**
  * Teams (members, invitations, team sessions, linking and rankings), bound to one signed-in user.
- * Every method re-checks membership (reads) or leadership (management) in the database;
+ * Every method re-checks membership (reads) or the role the operation needs (management) in the database;
  * `userId` must come from the authenticated session, never from client input. A team the
  * caller does not belong to is reported as "not found", the same as one that does not exist.
  */
@@ -157,8 +165,11 @@ export class TeamsRepository {
     return row;
   }
 
-  private async requireLeader(teamId: string): Promise<void> {
-    if ((await this.membership(teamId)).role !== "leader") throw new NotLeaderError();
+  /** Leader or sub-leader: invite, see and cancel invitations, create and delete team sessions. */
+  private async requireManager(teamId: string): Promise<TeamRole> {
+    const { role } = await this.membership(teamId);
+    if (!canManageTeam(role)) throw new ForbiddenError();
+    return role;
   }
 
   private async memberCount(teamId: string): Promise<number> {
@@ -204,14 +215,19 @@ export class TeamsRepository {
       .from(teamMembers)
       .innerJoin(users, eq(users.id, teamMembers.userId))
       .where(eq(teamMembers.teamId, teamId))
-      // The leader first, then by join date.
-      .orderBy(desc(sql`${teamMembers.role} = 'leader'`), asc(teamMembers.joinedAt), asc(users.name));
+      // The leader first, then the sub-leaders, then the members; each group by join date.
+      .orderBy(
+        asc(sql`case ${teamMembers.role} when 'leader' then ${ROLE_ORDER.leader} when 'subleader' then ${ROLE_ORDER.subleader} else ${ROLE_ORDER.member} end`),
+        asc(teamMembers.joinedAt),
+        asc(users.name),
+        asc(users.id),
+      );
     return {
       id: team.id,
       name: team.name,
       role,
       members,
-      invitations: role === "leader" ? await this.pendingInvitations(teamId) : [],
+      invitations: canManageTeam(role) ? await this.pendingInvitations(teamId) : [],
     };
   }
 
@@ -230,39 +246,104 @@ export class TeamsRepository {
     return { deleted: false };
   }
 
+  /**
+   * The leader removes anyone but themselves; a sub-leader removes plain members only. The delete
+   * re-checks both roles in its own WHERE clause, so a role that changed since it was read (a
+   * sub-leader just appointed, the actor just demoted) turns it into a conflict instead of a removal.
+   */
   async removeMember(teamId: string, memberId: string): Promise<void> {
     const userId = this.actor();
-    await this.requireLeader(teamId);
-    if (memberId === userId) throw new TeamConflictError("The leader cannot remove themselves");
-    const [target] = await this.db
-      .select({ userId: teamMembers.userId })
-      .from(teamMembers)
-      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
+    const { role: actorRole } = await this.membership(teamId);
+    if (!canManageTeam(actorRole)) throw new ForbiddenError();
+    if (memberId === userId) throw new TeamConflictError("Leave the team instead of removing yourself");
+    const target = await this.memberRole(teamId, memberId);
     if (!target) throw new NotFoundError("Member");
+    if (!canRemoveMember(actorRole, target)) throw new ForbiddenError();
     // Their sessions keep their links (the record of past team sessions stays); they stop seeing
     // the team at once because every read checks membership.
-    await this.db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
+    const removed = await this.db
+      .delete(teamMembers)
+      .where(
+        and(
+          eq(teamMembers.teamId, teamId),
+          eq(teamMembers.userId, memberId),
+          eq(teamMembers.role, target),
+          this.actorHasRole(teamId, userId, actorRole),
+        ),
+      )
+      .returning({ userId: teamMembers.userId });
+    if (removed.length === 0) throw new TeamConflictError("The roles changed, try again");
   }
 
+  /**
+   * The leader appoints a plain member as sub-leader or dismisses a sub-leader (who stays as a
+   * member). Never "leader", never on the leader's own row: the update only touches a row that
+   * holds the opposite role right now and is conditioned on the caller still leading.
+   */
+  async setMemberRole(teamId: string, memberId: string, role: AssignableRole): Promise<void> {
+    const userId = this.actor();
+    // Even if a caller bypasses the schema: leadership only moves through transferLeadership.
+    if (!ASSIGNABLE_ROLES.includes(role)) throw new InvalidDataError(`Cannot assign the role ${role}`);
+    const { role: actorRole } = await this.membership(teamId);
+    if (actorRole !== "leader") throw new ForbiddenError();
+    if (memberId === userId) throw new TeamConflictError("The leader cannot change their own role");
+    const current = await this.memberRole(teamId, memberId);
+    if (!current) throw new NotFoundError("Member");
+    // Already there: nothing to do (a double click, or two people looking at the same screen).
+    if (current === role) return;
+    if (!canSetRole(actorRole, current, role)) throw new ForbiddenError();
+    const changed = await this.db
+      .update(teamMembers)
+      .set({ role })
+      .where(
+        and(
+          eq(teamMembers.teamId, teamId),
+          eq(teamMembers.userId, memberId),
+          eq(teamMembers.role, current),
+          this.actorHasRole(teamId, userId, "leader"),
+        ),
+      )
+      .returning({ userId: teamMembers.userId });
+    if (changed.length === 0) {
+      // Somebody changed it in between; accept it when it already is what was asked for.
+      if ((await this.memberRole(teamId, memberId)) === role) return;
+      throw new TeamConflictError("The roles changed, try again");
+    }
+  }
+
+  /**
+   * The leader hands over the leadership to a member or a sub-leader and becomes a plain member.
+   * One UPDATE flips both rows and only runs while the caller still leads and the target still is
+   * a non-leader, so the team always has exactly one leader, even with two requests in flight.
+   */
   async transferLeadership(teamId: string, newLeaderId: string): Promise<void> {
     const userId = this.actor();
-    await this.requireLeader(teamId);
+    const { role: actorRole } = await this.membership(teamId);
+    if (actorRole !== "leader") throw new ForbiddenError();
     if (newLeaderId === userId) throw new TeamConflictError("You are already the leader");
-    const [target] = await this.db
-      .select({ userId: teamMembers.userId })
-      .from(teamMembers)
-      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, newLeaderId)));
+    const target = await this.memberRole(teamId, newLeaderId);
     if (!target) throw new NotFoundError("Member");
-    await this.runBatch([
-      this.db
-        .update(teamMembers)
-        .set({ role: "leader" })
-        .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, newLeaderId))),
-      this.db
-        .update(teamMembers)
-        .set({ role: "member" })
-        .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId))),
-    ]);
+    if (!canTransferLeadership(actorRole, target)) throw new TeamConflictError("That person is already the leader");
+    const bothStillHold = sql`(select count(*) from team_members g where g.team_id = ${teamId} and ((g.user_id = ${userId} and g.role = 'leader') or (g.user_id = ${newLeaderId} and g.role = ${target}))) = 2`;
+    const changed = await this.db
+      .update(teamMembers)
+      .set({ role: sql`case when ${teamMembers.userId} = ${newLeaderId} then 'leader' else 'member' end` })
+      .where(and(eq(teamMembers.teamId, teamId), inArray(teamMembers.userId, [userId, newLeaderId]), bothStillHold))
+      .returning({ userId: teamMembers.userId });
+    if (changed.length !== 2) throw new TeamConflictError("The roles changed, try again");
+  }
+
+  private async memberRole(teamId: string, memberId: string): Promise<TeamRole | null> {
+    const [row] = await this.db
+      .select({ role: teamMembers.role })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
+    return row?.role ?? null;
+  }
+
+  /** Condition for a write: the acting user still holds `role` in the team when the statement runs. */
+  private actorHasRole(teamId: string, userId: string, role: TeamRole) {
+    return sql`exists (select 1 from team_members a where a.team_id = ${teamId} and a.user_id = ${userId} and a.role = ${role})`;
   }
 
   // -- invitations ----------------------------------------------------------
@@ -272,7 +353,6 @@ export class TeamsRepository {
       .select({
         userId: users.id,
         name: users.name,
-        email: users.email,
         invitedAt: teamInvitations.createdAt,
       })
       .from(teamInvitations)
@@ -283,13 +363,13 @@ export class TeamsRepository {
   }
 
   /**
-   * The leader invites an existing account by its exact email. Idempotent while an invitation is
+   * The leader or a sub-leader invites an existing account by its exact email. Idempotent while an invitation is
    * pending; someone who is already a member cannot be invited. Inviting again after a decline, a
    * cancellation or a departure reopens the invitation as pending.
    */
   async inviteMember(teamId: string, email: string): Promise<void> {
     const userId = this.actor();
-    await this.requireLeader(teamId);
+    await this.requireManager(teamId);
     const [target] = await this.db
       .select({ id: users.id })
       .from(users)
@@ -315,9 +395,9 @@ export class TeamsRepository {
       });
   }
 
-  /** The leader withdraws a pending invitation. */
+  /** The leader or a sub-leader withdraws a pending invitation. */
   async cancelInvitation(teamId: string, invitedUserId: string): Promise<void> {
-    await this.requireLeader(teamId);
+    await this.requireManager(teamId);
     await this.closeInvitation(teamId, invitedUserId, "cancelled");
   }
 
@@ -375,15 +455,17 @@ export class TeamsRepository {
   /** My pending invitations, newest first, for the top of the teams page. */
   async listMyInvitations(): Promise<MyInvitation[]> {
     const userId = this.actor();
+    const inviter = alias(users, "inviter");
     const rows = await this.db
       .select({
         teamId: teams.id,
         teamName: teams.name,
-        leaderName: sql<string>`coalesce((select u.name from team_members m join users u on u.id = m.user_id where m.team_id = teams.id and m.role = 'leader' limit 1), '')`,
+        inviterName: inviter.name,
         invitedAt: teamInvitations.createdAt,
       })
       .from(teamInvitations)
       .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
+      .innerJoin(inviter, eq(inviter.id, teamInvitations.invitedBy))
       .where(and(eq(teamInvitations.userId, userId), eq(teamInvitations.status, "pending")))
       .orderBy(desc(teamInvitations.createdAt), asc(teams.name), asc(teams.id));
     return rows.map((r) => ({ ...r, invitedAt: r.invitedAt.getTime() }));
@@ -402,7 +484,7 @@ export class TeamsRepository {
   // -- team sessions --------------------------------------------------------
 
   async createTeamSession(input: CreateTeamSessionInput): Promise<{ id: string }> {
-    await this.requireLeader(input.teamId);
+    await this.requireManager(input.teamId);
     const id = randomUUID();
     await this.db
       .insert(teamSessions)
@@ -411,7 +493,7 @@ export class TeamsRepository {
   }
 
   async deleteTeamSession(teamId: string, teamSessionId: string): Promise<void> {
-    await this.requireLeader(teamId);
+    await this.requireManager(teamId);
     const [row] = await this.db
       .select({ id: teamSessions.id })
       .from(teamSessions)

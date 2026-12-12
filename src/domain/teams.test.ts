@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTeamRanking,
+  ASSIGNABLE_ROLES,
+  ROLE_ORDER,
+  TEAM_ROLES,
   canLinkSession,
+  canManageTeam,
+  canRemoveMember,
+  canSetRole,
+  canTransferLeadership,
   compareCandidates,
   INVITATION_STATUSES,
   DEFAULT_RANKING_FILTERS,
@@ -48,9 +55,54 @@ describe("canLinkSession", () => {
   });
 });
 
+describe("team roles and permissions", () => {
+  it("has leader, sub-leader and member, ordered in that way", () => {
+    expect(TEAM_ROLES).toEqual(["leader", "subleader", "member"]);
+    expect([...TEAM_ROLES].sort((a, b) => ROLE_ORDER[b] - ROLE_ORDER[a])).toEqual(["member", "subleader", "leader"]);
+    expect(ASSIGNABLE_ROLES).toEqual(["subleader", "member"]);
+  });
+
+  it("lets the leader and sub-leaders manage the team, and plain members only take part", () => {
+    expect(canManageTeam("leader")).toBe(true);
+    expect(canManageTeam("subleader")).toBe(true);
+    expect(canManageTeam("member")).toBe(false);
+  });
+
+  it("lets the leader remove anyone but the leader, a sub-leader only plain members, a member nobody", () => {
+    const table = TEAM_ROLES.map((actor) => TEAM_ROLES.map((target) => canRemoveMember(actor, target)));
+    //            target: leader  subleader member
+    expect(table).toEqual([
+      [false, true, true], // leader
+      [false, false, true], // subleader
+      [false, false, false], // member
+    ]);
+  });
+
+  it("lets only the leader appoint or dismiss sub-leaders, and never touch the leader or repeat a role", () => {
+    expect(canSetRole("leader", "member", "subleader")).toBe(true);
+    expect(canSetRole("leader", "subleader", "member")).toBe(true);
+    expect(canSetRole("leader", "subleader", "subleader")).toBe(false);
+    expect(canSetRole("leader", "member", "member")).toBe(false);
+    expect(canSetRole("leader", "leader", "member")).toBe(false);
+    for (const actor of ["subleader", "member"] as const) {
+      expect(canSetRole(actor, "member", "subleader")).toBe(false);
+      expect(canSetRole(actor, "subleader", "member")).toBe(false);
+    }
+  });
+
+  it("lets only the leader hand over the leadership, to a sub-leader or a member", () => {
+    expect(canTransferLeadership("leader", "subleader")).toBe(true);
+    expect(canTransferLeadership("leader", "member")).toBe(true);
+    expect(canTransferLeadership("leader", "leader")).toBe(false);
+    expect(canTransferLeadership("subleader", "member")).toBe(false);
+    expect(canTransferLeadership("member", "subleader")).toBe(false);
+  });
+});
+
 describe("leaveOutcome", () => {
   it("makes the leader transfer first, unless alone", () => {
     expect(leaveOutcome("member", 5)).toBe("leave");
+    expect(leaveOutcome("subleader", 5)).toBe("leave");
     expect(leaveOutcome("leader", 1)).toBe("delete_team");
     expect(leaveOutcome("leader", 2)).toBe("transfer_first");
   });

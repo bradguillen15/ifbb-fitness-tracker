@@ -7,6 +7,7 @@ import {
   invitationRefSchema,
   linkSessionSchema,
   linkableQuerySchema,
+  setMemberRoleSchema,
   teamIdSchema,
   teamMemberSchema,
   teamSessionRefSchema,
@@ -61,6 +62,13 @@ export async function removeMemberAction(input: unknown) {
   return run(async (repository) => {
     const { teamId, userId } = teamMemberSchema.parse(input);
     return repository.removeMember(teamId, userId);
+  });
+}
+
+export async function setMemberRoleAction(input: unknown) {
+  return run(async (repository) => {
+    const { teamId, userId, role } = setMemberRoleSchema.parse(input);
+    return repository.setMemberRole(teamId, userId, role);
   });
 }
 

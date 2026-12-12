@@ -36,7 +36,7 @@ export function TeamsScreen({ teams, invitations }: { teams: TeamSummary[]; invi
                   <div className="min-w-0 flex-1">
                     <p className="m-0 truncate text-[15px] font-semibold">{team.name}</p>
                     <p className="m-0 text-[12px] text-muted">
-                      {team.role === "leader" ? t.teams.roleLeader : t.teams.roleMember} · {t.teams.members(team.memberCount)}
+                      {t.teams.roles[team.role]} · {t.teams.members(team.memberCount)}
                     </p>
                   </div>
                   <Link

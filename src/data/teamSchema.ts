@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isISODate } from "@/domain/dates";
 import { MAX_TEAM_NAME_LENGTH } from "@/domain/limits";
+import { ASSIGNABLE_ROLES } from "@/domain/teams";
 
 const id = z.string().min(1).max(64);
 /** Blank input means "no value". */
@@ -25,6 +26,9 @@ export const inviteMemberSchema = z.object({
 export const invitationRefSchema = z.object({ teamId: id });
 
 export const teamMemberSchema = z.object({ teamId: id, userId: id });
+
+/** Appoint or dismiss a sub-leader. "leader" is not accepted: leadership only moves by a transfer. */
+export const setMemberRoleSchema = z.object({ teamId: id, userId: id, role: z.enum(ASSIGNABLE_ROLES) });
 
 export const createTeamSessionSchema = z.object({
   teamId: id,

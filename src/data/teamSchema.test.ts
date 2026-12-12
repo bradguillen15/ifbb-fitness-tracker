@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createTeamSchema, createTeamSessionSchema, inviteMemberSchema, linkableQuerySchema } from "./teamSchema";
+import {
+  createTeamSchema,
+  createTeamSessionSchema,
+  inviteMemberSchema,
+  linkableQuerySchema,
+  setMemberRoleSchema,
+} from "./teamSchema";
 
 describe("teamSchema", () => {
   it("trims the team name and carries no sex or category", () => {
@@ -14,6 +20,16 @@ describe("teamSchema", () => {
     expect(createTeamSessionSchema.parse({ ...base, categoryId: "oro", date: "2026-12-01" })).not.toHaveProperty("categoryId");
     expect(createTeamSessionSchema.safeParse({ ...base, date: "2026-02-31" }).success).toBe(false);
     expect(createTeamSessionSchema.safeParse({ ...base, date: "01/12/2026" }).success).toBe(false);
+  });
+
+  it("accepts only subleader or member as the role to assign, never leader", () => {
+    const base = { teamId: "t", userId: "u" };
+    expect(setMemberRoleSchema.parse({ ...base, role: "subleader" }).role).toBe("subleader");
+    expect(setMemberRoleSchema.parse({ ...base, role: "member" }).role).toBe("member");
+    expect(setMemberRoleSchema.safeParse({ ...base, role: "leader" }).success).toBe(false);
+    expect(setMemberRoleSchema.safeParse({ ...base, role: "admin" }).success).toBe(false);
+    expect(setMemberRoleSchema.safeParse({ ...base }).success).toBe(false);
+    expect(setMemberRoleSchema.safeParse({ teamId: "", userId: "u", role: "member" }).success).toBe(false);
   });
 
   it("looks up linkable team sessions by date alone", () => {

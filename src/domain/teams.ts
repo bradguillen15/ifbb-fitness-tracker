@@ -1,7 +1,42 @@
 import type { CategoryId, Sex, SessionType } from "./types";
 
-export const TEAM_ROLES = ["leader", "member"] as const;
+export const TEAM_ROLES = ["leader", "subleader", "member"] as const;
 export type TeamRole = (typeof TEAM_ROLES)[number];
+
+/** The roles the leader can give or take back; leadership only moves by a transfer. */
+export const ASSIGNABLE_ROLES = ["subleader", "member"] as const;
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
+
+/** Leader first, then sub-leaders, then members: the order of the members list. */
+export const ROLE_ORDER: Record<TeamRole, number> = { leader: 0, subleader: 1, member: 2 };
+
+/**
+ * Who runs the team day to day: invite, see and cancel pending invitations, create and delete team
+ * sessions. The leader and the sub-leaders; a plain member only takes part.
+ */
+export function canManageTeam(role: TeamRole): boolean {
+  return role === "leader" || role === "subleader";
+}
+
+/**
+ * The leader removes anyone but themselves (there is only one leader, so removing a leader is
+ * removing themselves); a sub-leader removes plain members only; a member removes nobody.
+ */
+export function canRemoveMember(actor: TeamRole, target: TeamRole): boolean {
+  if (actor === "leader") return target !== "leader";
+  if (actor === "subleader") return target === "member";
+  return false;
+}
+
+/** Only the leader appoints a plain member as sub-leader or dismisses one (who stays as a member). */
+export function canSetRole(actor: TeamRole, target: TeamRole, next: AssignableRole): boolean {
+  return actor === "leader" && target !== "leader" && target !== next;
+}
+
+/** Only the leader hands over the leadership, to a member or to a sub-leader. */
+export function canTransferLeadership(actor: TeamRole, target: TeamRole): boolean {
+  return actor === "leader" && target !== "leader";
+}
 
 /**
  * Life of an in-app invitation. Only `pending` can still be answered; the other three are final

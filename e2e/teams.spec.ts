@@ -167,6 +167,100 @@ test.describe("teams", () => {
     }
   });
 
+  test("sub-leaders: appointed by the leader, they invite, create sessions and remove members, and lose it all when dismissed", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await signIn(page, LEADER);
+    const name = "Equipo e2e sublideres";
+    const teamId = await createTeam(page, name);
+    const sub = await twoUsers(browser, baseURL);
+    const guest = await twoUsers(browser, baseURL, OUTSIDER);
+    try {
+      await inviteAndAccept(page, sub.page, name, MEMBER, "Atleta Dos");
+      await gotoReady(page, `/equipos/${teamId}`);
+
+      // The leader sees every control for the other person, and they fit a 390px phone.
+      const members = page.getByRole("region", { name: "Miembros" });
+      for (const label of ["Hacer sublíder a Atleta Dos", "Hacer líder a Atleta Dos", "Quitar a Atleta Dos"]) {
+        await expect(members.getByRole("button", { name: label })).toBeVisible();
+      }
+      await expect(members.getByRole("button", { name: "Quitar como sublíder a Atleta Dos" })).toHaveCount(0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      const row = members.getByRole("listitem").filter({ hasText: "Atleta Dos" });
+      for (const button of await row.getByRole("button").all()) {
+        const box = await button.boundingBox();
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.setViewportSize({ width: 1440, height: 900 });
+
+      // Appointing needs no dialog: a toast confirms it and the row changes at once.
+      await members.getByRole("button", { name: "Hacer sublíder a Atleta Dos" }).click();
+      await expect(page.getByText("Atleta Dos ahora es sublíder")).toBeVisible();
+      await expect(row).toContainText("Sublíder");
+      await expect(members.getByRole("button", { name: "Quitar como sublíder a Atleta Dos" })).toBeVisible();
+      await expect(members.getByRole("button", { name: "Hacer sublíder a Atleta Dos" })).toHaveCount(0);
+
+      // The sub-leader gets the management cards but none of the leader-only controls.
+      await gotoReady(sub.page, `/equipos/${teamId}`);
+      const subMembers = sub.page.getByRole("region", { name: "Miembros" });
+      await expect(subMembers.getByText("Atleta Dos (tú)")).toBeVisible();
+      await expect(subMembers.getByText("Sublíder")).toBeVisible();
+      await expect(sub.page.getByRole("region", { name: "Invitar" })).toBeVisible();
+      await expect(sub.page.getByRole("form", { name: "Nueva sesión de equipo" })).toBeVisible();
+      await expect(subMembers.getByRole("button", { name: /^Hacer líder a/ })).toHaveCount(0);
+      await expect(subMembers.getByRole("button", { name: /sublíder a/ })).toHaveCount(0);
+      await expect(subMembers.getByRole("button", { name: "Quitar a Atleta Demo" })).toHaveCount(0);
+      await expect(sub.page.getByRole("button", { name: "Salir del equipo" })).toBeEnabled();
+
+      // It can create a team session...
+      await sub.page.getByRole("form", { name: "Nueva sesión de equipo" }).getByLabel("Nombre (opcional)").fill("Sesión del sublíder");
+      await sub.page.getByRole("button", { name: "Crear sesión de equipo" }).click();
+      await expect(sub.page.getByRole("region", { name: "Sesiones del equipo" }).getByText("Sesión del sublíder", { exact: true })).toBeVisible();
+
+      // ...and invite: the pending list shows the name and date, never the email, and the invitee sees who invited.
+      await invite(sub.page, OUTSIDER);
+      const pending = sub.page.getByRole("list", { name: "Invitaciones pendientes" });
+      await expect(pending.getByText("Admin Demo", { exact: true })).toBeVisible();
+      await expect(sub.page.getByRole("main")).not.toContainText("admin@demo.local");
+      await gotoReady(guest.page, "/equipos");
+      await expect(guest.page.getByRole("region", { name: "Invitaciones pendientes" }).getByText("Te invitó Atleta Dos")).toBeVisible();
+      await acceptInvitation(guest.page, name);
+      await expect(guest.page.getByRole("region", { name: "Miembros" })).not.toContainText("demo.local");
+
+      // The leader's list: leader, sub-leader, then members.
+      await gotoReady(page, `/equipos/${teamId}`);
+      const names = members.getByRole("listitem").locator("p.font-semibold");
+      await expect(names).toHaveText(["Atleta Demo (tú)", "Atleta Dos", "Admin Demo"]);
+
+      // A sub-leader removes a plain member.
+      await gotoReady(sub.page, `/equipos/${teamId}`);
+      await sub.page.getByRole("button", { name: "Quitar a Admin Demo" }).click();
+      await sub.page.getByRole("button", { name: "Sí, quitar" }).click();
+      await expect(sub.page.getByRole("heading", { name: "Miembros · 2" })).toBeVisible();
+      await gotoReady(guest.page, `/equipos/${teamId}`);
+      await expect(guest.page.getByText("This page could not be found.")).toBeVisible();
+
+      // Dismissed, the sub-leader keeps the team as a member and loses every control.
+      await gotoReady(page, `/equipos/${teamId}`);
+      await members.getByRole("button", { name: "Quitar como sublíder a Atleta Dos" }).click();
+      await expect(page.getByText("Atleta Dos ya no es sublíder")).toBeVisible();
+      await expect(members.getByRole("button", { name: "Hacer sublíder a Atleta Dos" })).toBeVisible();
+      await gotoReady(sub.page, `/equipos/${teamId}`);
+      await expect(sub.page.getByRole("heading", { name: "Miembros · 2" })).toBeVisible();
+      await expect(sub.page.getByRole("region", { name: "Invitar" })).toHaveCount(0);
+      await expect(sub.page.getByRole("form", { name: "Nueva sesión de equipo" })).toHaveCount(0);
+      await expect(sub.page.getByRole("button", { name: /^Quitar a/ })).toHaveCount(0);
+      await expect(sub.page.getByRole("region", { name: "Miembros" }).getByText("Miembro", { exact: true })).toBeVisible();
+    } finally {
+      await sub.close();
+      await guest.close();
+    }
+  });
+
   test("an outsider and a cancelled invitation are refused", async ({ page, browser, baseURL }) => {
     await signIn(page, LEADER);
     const teamName = "Equipo e2e privado";
