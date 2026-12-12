@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import {
-  categories,
   sessions,
   stationResults,
   teamInvitations,
@@ -17,10 +16,8 @@ import { MAX_TEAM_MEMBERS } from "@/domain/limits";
 import {
   canLinkSession,
   leaveOutcome,
-  rankAttendees,
   reduceToGroupBests,
   type RankCandidate,
-  type RankedEntry,
   type TeamRole,
 } from "@/domain/teams";
 import type { CategoryId, SessionType, Sex } from "@/domain/types";
@@ -89,9 +86,11 @@ export type Attendee = RankCandidate & { results: AttendeeResult[]; former: bool
 
 export interface TeamSessionDetail {
   teamSession: { id: string; teamId: string; date: string; name: string | null };
-  ranked: (RankedEntry & { results: AttendeeResult[]; former: boolean })[];
-  /** Attendees whose session is incomplete: listed, never ranked. */
-  unranked: Attendee[];
+  /**
+   * Everyone who linked a session, unranked and unfiltered: the screen filters by category and sex
+   * and ranks what is left (incomplete sessions are listed, never ranked).
+   */
+  attendees: Attendee[];
   /** The caller's own sessions that could be linked (same date, any category). */
   myCandidates: {
     id: string;
@@ -465,44 +464,44 @@ export class TeamsRepository {
         type: sessions.type,
         totalReps: sessions.totalReps,
         complete: sessions.complete,
-        tiebreakExerciseId: categories.tiebreakExerciseId,
         memberUserId: teamMembers.userId,
       })
       .from(sessions)
       // Left join: a member who left keeps their link, so they stay in the record as a former member.
       .leftJoin(teamMembers, and(eq(teamMembers.userId, sessions.userId), eq(teamMembers.teamId, teamId)))
       .innerJoin(users, eq(users.id, sessions.userId))
-      .innerJoin(categories, eq(categories.id, sessions.categoryId))
       .where(eq(sessions.teamSessionId, teamSessionId));
 
+    // One query for every attendee's stations (a mixed team session can be large).
     const resultsBySession = new Map<string, AttendeeResult[]>();
-    for (const row of rows) {
-      const results = await this.db
-        .select({ exerciseId: stationResults.exerciseId, name: stationResults.exerciseName, reps: stationResults.reps })
+    if (rows.length > 0) {
+      const stations = await this.db
+        .select({
+          sessionId: stationResults.sessionId,
+          exerciseId: stationResults.exerciseId,
+          name: stationResults.exerciseName,
+          reps: stationResults.reps,
+        })
         .from(stationResults)
-        .where(eq(stationResults.sessionId, row.sessionId))
-        .orderBy(asc(stationResults.position));
-      resultsBySession.set(row.sessionId, results);
+        .where(inArray(stationResults.sessionId, rows.map((row) => row.sessionId)))
+        .orderBy(asc(stationResults.sessionId), asc(stationResults.position));
+      for (const { sessionId, ...result } of stations) {
+        resultsBySession.set(sessionId, [...(resultsBySession.get(sessionId) ?? []), result]);
+      }
     }
-    const attendees: Attendee[] = rows.map((row) => {
-      const results = resultsBySession.get(row.sessionId) ?? [];
-      return {
-        userId: row.userId,
-        name: row.name,
-        sex: row.sex as Sex | null,
-        sessionId: row.sessionId,
-        date: row.date,
-        categoryId: row.categoryId as CategoryId,
-        type: row.type,
-        totalReps: row.totalReps,
-        complete: row.complete,
-        tiebreakReps: results.find((r) => r.exerciseId === row.tiebreakExerciseId)?.reps ?? 0,
-        results,
-        former: row.memberUserId === null,
-      };
-    });
-    const bySession = new Map(attendees.map((a) => [a.sessionId, a]));
-    const { ranked, unranked } = rankAttendees(attendees);
+    const attendees: Attendee[] = rows.map((row) => ({
+      userId: row.userId,
+      name: row.name,
+      sex: row.sex as Sex | null,
+      sessionId: row.sessionId,
+      date: row.date,
+      categoryId: row.categoryId as CategoryId,
+      type: row.type,
+      totalReps: row.totalReps,
+      complete: row.complete,
+      results: resultsBySession.get(row.sessionId) ?? [],
+      former: row.memberUserId === null,
+    }));
 
     const mine = await this.db
       .select({
@@ -526,11 +525,7 @@ export class TeamsRepository {
 
     return {
       teamSession: { id: ts.id, teamId: ts.teamId, date: ts.date, name: ts.name },
-      ranked: ranked.map((entry) => {
-        const attendee = bySession.get(entry.sessionId);
-        return { ...entry, results: attendee?.results ?? [], former: attendee?.former ?? false };
-      }),
-      unranked: unranked.map((entry) => bySession.get(entry.sessionId) as Attendee),
+      attendees,
       myCandidates: mine.map(({ teamSessionId: linkedTo, categoryId, ...rest }) => ({
         ...rest,
         categoryId: categoryId as CategoryId,
@@ -638,8 +633,8 @@ export class TeamsRepository {
    * Candidates for the overall ranking: the complete sessions of current members that are linked to
    * one of THIS team's team sessions, reduced to the best one per category and type (see
    * `reduceToGroupBests`). Unlinked personal sessions never count, so a member without a linked
-   * session does not appear; the type filter separates competitions from training. The tie-break
-   * reps come from the category's current tie-break exercise.
+   * session does not appear; the type filter separates competitions from training. Only the reps
+   * decide the position.
    */
   async getRankingCandidates(teamId: string): Promise<TeamRankingData> {
     await this.membership(teamId);
@@ -654,26 +649,15 @@ export class TeamsRepository {
         type: sessions.type,
         totalReps: sessions.totalReps,
         complete: sessions.complete,
-        tiebreakReps: stationResults.reps,
       })
       .from(sessions)
       .innerJoin(teamSessions, and(eq(teamSessions.id, sessions.teamSessionId), eq(teamSessions.teamId, teamId)))
       .innerJoin(teamMembers, and(eq(teamMembers.userId, sessions.userId), eq(teamMembers.teamId, teamId)))
       .innerJoin(users, eq(users.id, sessions.userId))
-      .innerJoin(categories, eq(categories.id, sessions.categoryId))
-      .leftJoin(
-        stationResults,
-        and(eq(stationResults.sessionId, sessions.id), eq(stationResults.exerciseId, categories.tiebreakExerciseId)),
-      )
       .where(eq(sessions.complete, true));
     return {
       candidates: reduceToGroupBests(
-        rows.map((r) => ({
-          ...r,
-          sex: r.sex as Sex | null,
-          categoryId: r.categoryId as CategoryId,
-          tiebreakReps: r.tiebreakReps ?? 0,
-        })),
+        rows.map((r) => ({ ...r, sex: r.sex as Sex | null, categoryId: r.categoryId as CategoryId })),
       ),
     };
   }

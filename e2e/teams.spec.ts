@@ -255,6 +255,80 @@ test.describe("teams", () => {
     }
   });
 
+  test("the ranking of a team session shows category and sex and filters by both", async ({ page, browser, baseURL }) => {
+    await signIn(page, LEADER);
+    const teamName = "Equipo e2e filtros del dia";
+    const teamId = await createTeam(page, teamName);
+    const form = page.getByRole("form", { name: "Nueva sesión de equipo" });
+    await form.getByLabel("Nombre (opcional)").fill("Circuito filtros");
+    await form.getByRole("button", { name: "Crear sesión de equipo" }).click();
+    await page.getByRole("link", { name: /Ver sesión: Circuito filtros/ }).click();
+    await expect(page).toHaveURL(/\/sesiones\/[^/]+$/);
+    const detailUrl = page.url();
+
+    const member = await twoUsers(browser, baseURL);
+    try {
+      await gotoReady(page, `/equipos/${teamId}`);
+      await inviteAndAccept(page, member.page, teamName, MEMBER, "Atleta Dos");
+
+      // Nobody linked yet: no filters, and the empty state says so.
+      await gotoReady(page, detailUrl);
+      await expect(inMain(page, "Nadie ha vinculado una sesión todavía.")).toBeVisible();
+      await expect(page.getByRole("group", { name: "Filtros del ranking" })).toHaveCount(0);
+
+      // The leader logs 120 reps in Plata and links it from the form; the member links 66 in Bronce.
+      await gotoReady(page, "/registrar");
+      await page.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Plata" }).click();
+      const inputs = page.getByLabel(/^Repeticiones de /);
+      await expect(inputs).toHaveCount(6);
+      for (let i = 0; i < 6; i++) await inputs.nth(i).fill("20");
+      await page.getByLabel("Vincular a una sesión de equipo").selectOption({ label: `${teamName} · Circuito filtros` });
+      await page.getByRole("button", { name: "Guardar sesión" }).click();
+      await expect(page).toHaveURL(/\/historial$/);
+      await logSession(member.page, "e2e-day-filters");
+      await gotoReady(member.page, detailUrl);
+      await member.page.getByLabel("Mi sesión", { exact: true }).selectOption({ label: "Bronce · 66 reps · Entrenamiento · e2e-day-filters" });
+      await member.page.getByRole("button", { name: "Vincular", exact: true }).click();
+      await expect(inMain(member.page, "Tu sesión está vinculada a esta sesión de equipo.")).toBeVisible();
+
+      await gotoReady(page, detailUrl);
+      const ranking = page.getByRole("region", { name: "Ranking del día" });
+      const items = ranking.getByRole("list", { name: "Ranking del día" }).locator(":scope > li");
+      const filters = ranking.getByRole("group", { name: "Filtros del ranking" });
+      const rankOf = (item: ReturnType<typeof items.nth>) => item.locator("span").first();
+
+      // Every entry shows its category and sex.
+      await expect(items).toHaveCount(2);
+      await expect(items.nth(0)).toContainText("Atleta Demo");
+      await expect(items.nth(0)).toContainText("Plata · Hombre");
+      await expect(items.nth(1)).toContainText("Atleta Dos");
+      await expect(items.nth(1)).toContainText("Bronce · Mujer");
+      await expect(rankOf(items.nth(1))).toHaveText("2");
+
+      // Filtering recomputes the positions inside the filtered list.
+      await filters.getByRole("group", { name: "Sexo" }).getByRole("button", { name: "Mujer" }).click();
+      await expect(items).toHaveCount(1);
+      await expect(items.first()).toContainText("Atleta Dos");
+      await expect(rankOf(items.first())).toHaveText("1");
+
+      await filters.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Plata" }).click();
+      await expect(items).toHaveCount(0);
+      await expect(ranking.getByRole("status")).toHaveText("Nadie de esta sesión coincide con estos filtros.");
+      // Somebody did link: the empty state is the filter one, and the filters stay to be changed.
+      await expect(ranking.getByText("Nadie ha vinculado una sesión todavía.")).toHaveCount(0);
+
+      await filters.getByRole("group", { name: "Sexo" }).getByRole("button", { name: "Todos" }).click();
+      await expect(items).toHaveCount(1);
+      await expect(items.first()).toContainText("Atleta Demo");
+      await expect(rankOf(items.first())).toHaveText("1");
+
+      await filters.getByRole("group", { name: "Categoría" }).getByRole("button", { name: "Todas" }).click();
+      await expect(items).toHaveCount(2);
+    } finally {
+      await member.close();
+    }
+  });
+
   test("a removed member's linked session stays in the record, as plain text in their history", async ({
     page,
     browser,
@@ -337,8 +411,10 @@ test.describe("teams", () => {
       await expect(items).toHaveCount(2);
       await expect(items.nth(0)).toContainText("Atleta Demo");
       await expect(items.nth(0)).toContainText("213 reps");
+      await expect(items.nth(0)).toContainText("Bronce · Hombre");
       await expect(items.nth(1)).toContainText("Atleta Dos");
       await expect(items.nth(1)).toContainText("139 reps");
+      await expect(items.nth(1)).toContainText("Bronce · Mujer");
 
       await filter("Categoría", "Plata");
       await expect(items).toHaveCount(1);

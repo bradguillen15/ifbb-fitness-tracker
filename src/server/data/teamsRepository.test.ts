@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { MAX_TEAM_MEMBERS } from "@/domain/limits";
+import { rankAttendees } from "@/domain/teams";
 import { sessions, teamInvitations, teamMembers, teamSessions, teams, users } from "@/db/schema";
 import { seedDatabase } from "@/db/seed/seed";
 import {
@@ -12,6 +13,7 @@ import {
 import { inviteMemberLimited } from "@/server/teams/inviteLimit";
 import { INVITE_SEND_LEADER_RULE } from "@/server/security/rules";
 import { DbRateLimiter } from "@/server/security/rateLimit";
+import type { CategoryId } from "@/domain/types";
 import { makeSession, repsFor } from "@/test/fixtures";
 import { createTempDb, type TempDb } from "@/test/tempDb";
 import { DbRepository, NotFoundError } from "./dbRepository";
@@ -57,7 +59,7 @@ describe("TeamsRepository", () => {
     await repo(userId).acceptInvitation(teamId);
   }
 
-  async function saveSession(userId: string, id: string, date: string, category: "bronce" | "plata", total = 66) {
+  async function saveSession(userId: string, id: string, date: string, category: CategoryId, total = 66) {
     await new DbRepository(temp.db, userId).upsertSession(makeSession(id, date, category, repsFor(total)));
   }
 
@@ -294,7 +296,7 @@ describe("TeamsRepository", () => {
       await saveSession(LEADER, "link-lead-plata", DAY, "plata");
       await repo(LEADER).linkSession("link-lead-plata", tsId);
       const detail = await repo(MEMBER).getTeamSession(id, tsId);
-      expect(detail.ranked.map((r) => [r.userId, r.categoryId]).sort()).toEqual([
+      expect(rankAttendees(detail.attendees).ranked.map((r) => [r.userId, r.categoryId]).sort()).toEqual([
         [LEADER, "plata"],
         [MEMBER, "bronce"],
       ]);
@@ -308,12 +310,12 @@ describe("TeamsRepository", () => {
       await repo(MEMBER).linkSession("one-a", tsId);
       await repo(MEMBER).linkSession("one-b", tsId);
       const detail = await repo(MEMBER).getTeamSession(id, tsId);
-      expect(detail.ranked.map((r) => r.sessionId)).toEqual(["one-b"]);
+      expect(rankAttendees(detail.attendees).ranked.map((r) => r.sessionId)).toEqual(["one-b"]);
       expect(detail.myCandidates.map((c) => [c.id, c.linked]).sort()).toEqual([["one-a", false], ["one-b", true]]);
 
       await expect(repo(LEADER).unlinkSession("one-b")).rejects.toBeInstanceOf(NotFoundError);
       await repo(MEMBER).unlinkSession("one-b");
-      expect((await repo(MEMBER).getTeamSession(id, tsId)).ranked).toEqual([]);
+      expect((await repo(MEMBER).getTeamSession(id, tsId)).attendees).toEqual([]);
     });
 
     it("lists the team sessions of my teams on that date only, for the session form", async () => {
@@ -341,12 +343,38 @@ describe("TeamsRepository", () => {
       await repo(MEMBER).linkSession("d-member", tsId);
 
       const detail = await repo(LEADER).getTeamSession(id, tsId);
-      expect(detail.ranked.map((r) => [r.userId, r.rank, r.totalReps])).toEqual([
+      expect(rankAttendees(detail.attendees).ranked.map((r) => [r.userId, r.rank, r.totalReps])).toEqual([
         [MEMBER, 1, 100],
         [LEADER, 2, 90],
       ]);
-      expect(detail.ranked[0].results).toHaveLength(6);
-      expect(detail.unranked).toEqual([]);
+      expect(rankAttendees(detail.attendees).ranked[0].results).toHaveLength(6);
+      expect(rankAttendees(detail.attendees).unranked).toEqual([]);
+    });
+
+    it("returns a flat attendee list with each one's own stations, category and sex", async () => {
+      const id = await teamWithMember("Flat");
+      const day = "2026-12-15";
+      const tsId = await teamSession(id, day);
+      await saveSession(LEADER, "flat-l", day, "bronce", 90);
+      await saveSession(MEMBER, "flat-m", day, "plata", 120);
+      await repo(LEADER).linkSession("flat-l", tsId);
+      await repo(MEMBER).linkSession("flat-m", tsId);
+
+      const detail = await repo(LEADER).getTeamSession(id, tsId);
+      expect(detail).not.toHaveProperty("ranked");
+      const byId = new Map(detail.attendees.map((a) => [a.sessionId, a]));
+      expect(byId.get("flat-l")).toMatchObject({ userId: LEADER, categoryId: "bronce", sex: "male", totalReps: 90, former: false });
+      expect(byId.get("flat-m")).toMatchObject({ userId: MEMBER, categoryId: "plata", sex: "female", totalReps: 120 });
+      for (const attendee of detail.attendees) {
+        expect(attendee.results).toHaveLength(6);
+        expect(attendee.results.reduce((sum, r) => sum + (r.reps ?? 0), 0)).toBe(attendee.totalReps);
+      }
+      // Plata and Bronce stations are different exercises: nobody gets the other one's rows.
+      expect(byId.get("flat-l")?.results.map((r) => r.exerciseId)).not.toEqual(byId.get("flat-m")?.results.map((r) => r.exerciseId));
+      // The picker for linking later carries the category.
+      await saveSession(MEMBER, "flat-m2", day, "oro");
+      const mine = (await repo(MEMBER).getTeamSession(id, tsId)).myCandidates;
+      expect(mine.map((c) => [c.id, c.categoryId]).sort()).toEqual([["flat-m", "plata"], ["flat-m2", "oro"]]);
     });
 
     it("lists an attendee with an incomplete session without ranking them", async () => {
@@ -357,8 +385,8 @@ describe("TeamsRepository", () => {
       );
       await repo(MEMBER).linkSession("inc", tsId);
       const detail = await repo(LEADER).getTeamSession(id, tsId);
-      expect(detail.ranked).toEqual([]);
-      expect(detail.unranked.map((u) => u.userId)).toEqual([MEMBER]);
+      expect(rankAttendees(detail.attendees).ranked).toEqual([]);
+      expect(rankAttendees(detail.attendees).unranked.map((u) => u.userId)).toEqual([MEMBER]);
     });
 
     it("keeps the links of a removed or departed member as a record", async () => {
@@ -376,7 +404,7 @@ describe("TeamsRepository", () => {
 
       // The historical detail still lists them, flagged as a former member, and the count keeps them.
       const detail = await repo(LEADER).getTeamSession(id, tsId);
-      expect(detail.ranked.map((r) => [r.userId, r.rank, r.former])).toEqual([
+      expect(rankAttendees(detail.attendees).ranked.map((r) => [r.userId, r.rank, r.former])).toEqual([
         [MEMBER, 1, true],
         [LEADER, 2, false],
       ]);
@@ -395,7 +423,7 @@ describe("TeamsRepository", () => {
       await repo(MEMBER).linkSession("gone-2", secondTs);
       await repo(MEMBER).leaveTeam(second);
       expect((await temp.db.select().from(sessions).where(eq(sessions.id, "gone-2")))[0].teamSessionId).toBe(secondTs);
-      expect((await repo(LEADER).getTeamSession(second, secondTs)).ranked.map((r) => r.former)).toEqual([true]);
+      expect((await repo(LEADER).getTeamSession(second, secondTs)).attendees.map((a) => a.former)).toEqual([true]);
     });
 
     it("lets only a current member unlink; after leaving the record stays", async () => {
@@ -443,7 +471,7 @@ describe("TeamsRepository", () => {
   });
 
   describe("ranking candidates", () => {
-    it("counts only sessions linked to this team's sessions, with the tie-break reps", async () => {
+    it("counts only sessions linked to this team's sessions", async () => {
       const id = await teamWithMember("Ranking");
       const tsId = await teamSession(id, "2026-12-05");
       const incompleteTs = await teamSession(id, "2026-12-07");
@@ -463,8 +491,7 @@ describe("TeamsRepository", () => {
       expect(candidates.map((c) => c.sessionId)).toEqual(["rk-2"]);
       expect(candidates.some((c) => c.userId === LEADER)).toBe(false);
       expect(candidates.every((c) => c.complete)).toBe(true);
-      // repsFor(250) puts 41 reps on every station but the first; the tie-break is the last station.
-      expect(candidates[0].tiebreakReps).toBe(41);
+      expect(candidates[0]).not.toHaveProperty("tiebreakReps");
     });
 
     it("ignores sessions linked to another team's sessions", async () => {
@@ -537,7 +564,7 @@ describe("TeamsRepository", () => {
 
       await new DbRepository(temp.db, THIRD).deleteAccount();
       expect(await temp.db.select().from(teams).where(eq(teams.id, lonely))).toHaveLength(0);
-      expect((await repo(LEADER).getTeamSession(shared, tsId)).ranked).toEqual([]);
+      expect((await repo(LEADER).getTeamSession(shared, tsId)).attendees).toEqual([]);
       expect((await repo(LEADER).getTeam(shared)).members.map((m) => m.userId)).not.toContain(THIRD);
     });
   });
