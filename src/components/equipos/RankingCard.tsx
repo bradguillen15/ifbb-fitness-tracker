@@ -6,20 +6,19 @@ import { OptionToggle } from "@/components/ui/OptionToggle";
 import { formatDate } from "@/domain/dates";
 import {
   buildTeamRanking,
-  defaultRankingFilters,
+  DEFAULT_RANKING_FILTERS,
   type RankCandidate,
   type RankingFilters,
 } from "@/domain/teams";
 import { useI18n } from "@/hooks/useLocale";
-import type { TeamDetail } from "@/server/data/teamsRepository";
 
 /**
  * Overall ranking: each member's best complete session, filtered by category, sex and type.
  * The server sends each member's best session per category and type; filtering is instant on the client.
  */
-export function RankingCard({ team, candidates }: { team: TeamDetail; candidates: RankCandidate[] }) {
+export function RankingCard({ candidates }: { candidates: RankCandidate[] }) {
   const { t, locale } = useI18n();
-  const [filters, setFilters] = useState<RankingFilters>(() => defaultRankingFilters(team));
+  const [filters, setFilters] = useState<RankingFilters>(DEFAULT_RANKING_FILTERS);
   const ranking = useMemo(() => buildTeamRanking(candidates, filters), [candidates, filters]);
   const kind = (type: "training" | "competition") => (type === "training" ? t.registrar.training : t.registrar.competition);
 

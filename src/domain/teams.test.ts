@@ -3,7 +3,6 @@ import {
   buildTeamRanking,
   canLinkSession,
   compareCandidates,
-  defaultRankingFilters,
   INVITATION_STATUSES,
   isInvitationOpen,
   leaveOutcome,
@@ -39,11 +38,12 @@ describe("invitations", () => {
 });
 
 describe("canLinkSession", () => {
-  it("needs the same date and category", () => {
-    const team = { date: "2026-11-01", categoryId: "plata" as const };
-    expect(canLinkSession({ date: "2026-11-01", categoryId: "plata" }, team)).toBe(true);
-    expect(canLinkSession({ date: "2026-11-02", categoryId: "plata" }, team)).toBe(false);
-    expect(canLinkSession({ date: "2026-11-01", categoryId: "oro" }, team)).toBe(false);
+  it("needs the same date and ignores the category", () => {
+    const team = { date: "2026-11-01" };
+    expect(canLinkSession({ date: "2026-11-01" }, team)).toBe(true);
+    expect(canLinkSession({ date: "2026-11-02" }, team)).toBe(false);
+    // Extra fields (a session carries its category) do not matter.
+    expect(canLinkSession({ date: "2026-11-01", categoryId: "oro" } as { date: string }, team)).toBe(true);
   });
 });
 
@@ -200,18 +200,5 @@ describe("ranking edge cases", () => {
     const ranked = buildTeamRanking(list, { categoryId: "plata", sex: "female", type: "competition" });
     expect(order(ranked)).toEqual(["ana:1", "bea:2"]);
     expect(ranked[0].totalReps).toBe(150);
-  });
-
-  it("opens with the team's own category and sex as filters", () => {
-    expect(defaultRankingFilters({ categoryId: null, sex: "mixed" })).toEqual({
-      categoryId: "all",
-      sex: "all",
-      type: "all",
-    });
-    expect(defaultRankingFilters({ categoryId: "oro", sex: "female" })).toEqual({
-      categoryId: "oro",
-      sex: "female",
-      type: "all",
-    });
   });
 });

@@ -4,12 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { CategoryPills } from "@/components/ui/CategoryPills";
-import { OptionToggle } from "@/components/ui/OptionToggle";
 import { TextField } from "@/components/ui/TextField";
 import { MAX_TEAM_NAME_LENGTH } from "@/domain/limits";
-import { TEAM_SEXES, type TeamSex } from "@/domain/teams";
-import type { CategoryId } from "@/domain/types";
 import { useI18n } from "@/hooks/useLocale";
 import { createTeamAction } from "@/server/actions/teams";
 import type { MyInvitation, TeamSummary } from "@/server/data/teamsRepository";
@@ -66,8 +62,6 @@ function CreateTeamForm() {
   const router = useRouter();
   const { perform, busy } = usePerform();
   const [name, setName] = useState("");
-  const [category, setCategory] = useState<CategoryId | "all">("all");
-  const [sex, setSex] = useState<TeamSex>("mixed");
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: React.FormEvent) => {
@@ -79,7 +73,7 @@ function CreateTeamForm() {
     }
     setError(null);
     const result = await perform(
-      () => createTeamAction({ name, categoryId: category === "all" ? null : category, sex }),
+      () => createTeamAction({ name }),
       t.teams.created,
     );
     if (result?.ok) router.push(`/equipos/${result.data.id}`);
@@ -101,18 +95,6 @@ function CreateTeamForm() {
         onChange={(e) => setName(e.target.value)}
         error={error ?? undefined}
         autoComplete="off"
-      />
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[12px] text-muted">{t.teams.category}</span>
-        <CategoryPills includeAll ariaLabel={t.teams.category} value={category} onChange={setCategory} />
-        <span className="text-[12px] text-muted">{t.teams.categoryHint}</span>
-      </div>
-      <OptionToggle
-        label={t.teams.sexLabel}
-        value={sex}
-        onChange={setSex}
-        hint={t.teams.sexHint}
-        options={TEAM_SEXES.map((id) => ({ id, label: t.teams.sexOptions[id] }))}
       />
       <button
         type="submit"

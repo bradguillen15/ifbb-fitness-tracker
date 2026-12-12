@@ -225,7 +225,7 @@ function SessionCard({ session, delta, teamLink, open, onToggle, onDelete }: Ses
  */
 function TeamLinkLabel({ link }: { link: SessionTeamLink }) {
   const { t, locale } = useI18n();
-  const sessionName = link.teamSessionName ?? t.teams.sessionLabel(t.categories[link.categoryId], formatDate(link.date, locale));
+  const sessionName = link.teamSessionName ?? t.teams.sessionLabel(formatDate(link.date, locale));
   const text = t.historial.teamLink(link.teamName, sessionName);
   return (
     <p className="m-0 px-3.5 pb-2.5 text-[12px] text-muted lg:px-6">

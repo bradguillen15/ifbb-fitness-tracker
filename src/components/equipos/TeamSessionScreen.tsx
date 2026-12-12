@@ -19,7 +19,7 @@ interface TeamSessionScreenProps {
 export function TeamSessionScreen({ teamName, detail, currentUserId }: TeamSessionScreenProps) {
   const { t, locale } = useI18n();
   const { teamSession, ranked, unranked } = detail;
-  const title = teamSession.name ?? t.teams.sessionLabel(t.categories[teamSession.categoryId], formatDate(teamSession.date, locale));
+  const title = teamSession.name ?? t.teams.sessionLabel(formatDate(teamSession.date, locale));
 
   return (
     <>
@@ -30,9 +30,7 @@ export function TeamSessionScreen({ teamName, detail, currentUserId }: TeamSessi
         ← {teamName}
       </Link>
       <PageHeader title={title} />
-      <p className="m-0 text-[13px] text-muted">
-        {t.categories[teamSession.categoryId]} · {formatDate(teamSession.date, locale)}
-      </p>
+      <p className="m-0 text-[13px] text-muted">{formatDate(teamSession.date, locale)}</p>
       <div className="grid gap-4 lg:grid-cols-[1fr_360px] lg:items-start lg:gap-6">
         <section aria-label={t.teams.dayRanking} className="flex flex-col gap-3">
           <h2 className="font-display m-0 text-[18px] font-bold">{t.teams.dayRanking}</h2>
@@ -147,7 +145,7 @@ function LinkMySession({ detail }: { detail: TeamSessionDetail }) {
                   .filter((c) => !c.linked)
                   .map((c) => (
                     <option key={c.id} value={c.id}>
-                      {t.teams.linkOption(c.totalReps, kind(c.type), c.notes)}
+                      {t.teams.linkOption(t.categories[c.categoryId], c.totalReps, kind(c.type), c.notes)}
                     </option>
                   ))}
               </select>

@@ -2,12 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CategoryPills } from "@/components/ui/CategoryPills";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { TextField } from "@/components/ui/TextField";
 import { formatDate, todayISO } from "@/domain/dates";
 import { MAX_TEAM_NAME_LENGTH } from "@/domain/limits";
-import type { CategoryId } from "@/domain/types";
 import { useI18n } from "@/hooks/useLocale";
 import { createTeamSessionAction, deleteTeamSessionAction } from "@/server/actions/teams";
 import type { TeamDetail, TeamSessionSummary } from "@/server/data/teamsRepository";
@@ -21,7 +19,7 @@ export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; session
   const { perform, busy } = usePerform();
   const [deleting, setDeleting] = useState<TeamSessionSummary | null>(null);
   const isLeader = team.role === "leader";
-  const label = (s: TeamSessionSummary) => s.name ?? t.teams.sessionLabel(t.categories[s.categoryId], formatDate(s.date, locale));
+  const label = (s: TeamSessionSummary) => s.name ?? t.teams.sessionLabel(formatDate(s.date, locale));
 
   return (
     <section aria-label={t.teams.sessionsTitle} className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
@@ -39,7 +37,7 @@ export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; session
               <div className="min-w-0 flex-1 py-1">
                 <p className="m-0 truncate text-[14px] font-semibold">{label(s)}</p>
                 <p className="m-0 text-[12px] text-muted">
-                  {s.name ? `${t.categories[s.categoryId]} · ${formatDate(s.date, locale)} · ` : ""}
+                  {s.name ? `${formatDate(s.date, locale)} · ` : ""}
                   {t.teams.attendees(s.attendeeCount)}
                   {s.attended ? ` · ${t.teams.attended}` : ""}
                 </p>
@@ -95,7 +93,6 @@ function NewTeamSessionForm({ team }: { team: TeamDetail }) {
   const { perform, busy } = usePerform();
   const [date, setDate] = useState(todayISO());
   const [name, setName] = useState("");
-  const [category, setCategory] = useState<CategoryId>(team.categoryId ?? "bronce");
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: React.FormEvent) => {
@@ -107,7 +104,7 @@ function NewTeamSessionForm({ team }: { team: TeamDetail }) {
     }
     setError(null);
     const result = await perform(
-      () => createTeamSessionAction({ teamId: team.id, date, categoryId: category, name }),
+      () => createTeamSessionAction({ teamId: team.id, date, name }),
       t.teams.sessionCreated,
     );
     if (result?.ok) setName("");
@@ -134,10 +131,6 @@ function NewTeamSessionForm({ team }: { team: TeamDetail }) {
             {error}
           </span>
         )}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <span className="text-[12px] text-muted">{t.teams.sessionCategory}</span>
-        <CategoryPills ariaLabel={t.teams.sessionCategory} value={category} onChange={(v) => v !== "all" && setCategory(v)} />
       </div>
       <TextField
         id="equipo-sesion-nombre"

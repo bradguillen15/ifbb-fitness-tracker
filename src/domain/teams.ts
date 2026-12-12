@@ -3,10 +3,6 @@ import type { CategoryId, Sex, SessionType } from "./types";
 export const TEAM_ROLES = ["leader", "member"] as const;
 export type TeamRole = (typeof TEAM_ROLES)[number];
 
-/** A team is labelled for one sex or for both. The label never restricts membership. */
-export const TEAM_SEXES = ["male", "female", "mixed"] as const;
-export type TeamSex = (typeof TEAM_SEXES)[number];
-
 /**
  * Life of an in-app invitation. Only `pending` can still be answered; the other three are final
  * until the leader invites the same person again (which reopens it as `pending`). Invitations
@@ -19,12 +15,12 @@ export function isInvitationOpen(status: InvitationStatus): boolean {
   return status === "pending";
 }
 
-/** A session may be linked to a team session only on the same date and in the same category. */
-export function canLinkSession(
-  session: { date: string; categoryId: CategoryId },
-  teamSession: { date: string; categoryId: CategoryId },
-): boolean {
-  return session.date === teamSession.date && session.categoryId === teamSession.categoryId;
+/**
+ * A session may be linked to a team session on the same date. A team is a mixed group, so the
+ * category is not compared: members of different categories attend the same team session.
+ */
+export function canLinkSession(session: { date: string }, teamSession: { date: string }): boolean {
+  return session.date === teamSession.date;
 }
 
 /** What the leader has to do before leaving: nothing for a member or a sole member. */
@@ -89,15 +85,6 @@ export interface RankingFilters {
 }
 
 export const DEFAULT_RANKING_FILTERS: RankingFilters = { categoryId: "all", sex: "all", type: "all" };
-
-/** The ranking opens filtered by the team's own labels: its category and sex, when it has them. */
-export function defaultRankingFilters(team: { categoryId: CategoryId | null; sex: TeamSex }): RankingFilters {
-  return {
-    categoryId: team.categoryId ?? "all",
-    sex: team.sex === "mixed" ? "all" : team.sex,
-    type: "all",
-  };
-}
 
 /**
  * Overall team ranking. Incomplete sessions never count. Each member contributes only their

@@ -22,18 +22,15 @@ import {
   type RankCandidate,
   type RankedEntry,
   type TeamRole,
-  type TeamSex,
 } from "@/domain/teams";
 import type { CategoryId, SessionType, Sex } from "@/domain/types";
 import { NotLeaderError, TeamConflictError, UnauthenticatedError, UserNotFoundError } from "@/server/teams/errors";
-import { InvalidDataError, NotFoundError } from "./dbRepository";
+import { NotFoundError } from "./dbRepository";
 import { deleteTeamStatements } from "./teamAccount";
 
 export interface TeamSummary {
   id: string;
   name: string;
-  categoryId: CategoryId | null;
-  sex: TeamSex;
   role: TeamRole;
   memberCount: number;
 }
@@ -47,8 +44,6 @@ export interface TeamMemberView {
 export interface TeamDetail {
   id: string;
   name: string;
-  categoryId: CategoryId | null;
-  sex: TeamSex;
   /** The caller's role. */
   role: TeamRole;
   members: TeamMemberView[];
@@ -77,7 +72,6 @@ export interface MyInvitation {
 export interface TeamSessionSummary {
   id: string;
   date: string;
-  categoryId: CategoryId;
   name: string | null;
   attendeeCount: number;
   /** True when the caller linked a session to it. */
@@ -94,12 +88,20 @@ export interface AttendeeResult {
 export type Attendee = RankCandidate & { results: AttendeeResult[]; former: boolean };
 
 export interface TeamSessionDetail {
-  teamSession: { id: string; teamId: string; date: string; categoryId: CategoryId; name: string | null };
+  teamSession: { id: string; teamId: string; date: string; name: string | null };
   ranked: (RankedEntry & { results: AttendeeResult[]; former: boolean })[];
   /** Attendees whose session is incomplete: listed, never ranked. */
   unranked: Attendee[];
-  /** The caller's own sessions that could be linked (same date and category). */
-  myCandidates: { id: string; type: SessionType; totalReps: number; complete: boolean; notes: string; linked: boolean }[];
+  /** The caller's own sessions that could be linked (same date, any category). */
+  myCandidates: {
+    id: string;
+    categoryId: CategoryId;
+    type: SessionType;
+    totalReps: number;
+    complete: boolean;
+    notes: string;
+    linked: boolean;
+  }[];
 }
 
 export interface LinkableTeamSession {
@@ -117,7 +119,6 @@ export interface SessionTeamLink {
   teamSessionId: string;
   teamSessionName: string | null;
   date: string;
-  categoryId: CategoryId;
   /** False once the caller left or was removed: no access to the team page. */
   member: boolean;
 }
@@ -166,11 +167,6 @@ export class TeamsRepository {
     return row?.n ?? 0;
   }
 
-  private async assertCategory(categoryId: string): Promise<void> {
-    const [row] = await this.db.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId));
-    if (!row) throw new InvalidDataError(`Unknown category ${categoryId}`);
-  }
-
   // -- teams ----------------------------------------------------------------
 
   async listMyTeams(): Promise<TeamSummary[]> {
@@ -179,8 +175,6 @@ export class TeamsRepository {
       .select({
         id: teams.id,
         name: teams.name,
-        categoryId: teams.categoryId,
-        sex: teams.sex,
         role: teamMembers.role,
         memberCount: sql<number>`(select count(*) from team_members m where m.team_id = teams.id)`,
       })
@@ -188,16 +182,15 @@ export class TeamsRepository {
       .innerJoin(teams, eq(teams.id, teamMembers.teamId))
       .where(eq(teamMembers.userId, userId))
       .orderBy(asc(teams.name), asc(teams.id));
-    return rows.map((r) => ({ ...r, categoryId: r.categoryId as CategoryId | null }));
+    return rows;
   }
 
   /** Anyone signed in can create a team and becomes its leader. */
   async createTeam(input: CreateTeamInput): Promise<{ id: string }> {
     const userId = this.actor();
-    if (input.categoryId) await this.assertCategory(input.categoryId);
     const id = randomUUID();
     await this.db.batch([
-      this.db.insert(teams).values({ id, name: input.name, categoryId: input.categoryId ?? null, sex: input.sex }),
+      this.db.insert(teams).values({ id, name: input.name }),
       this.db.insert(teamMembers).values({ teamId: id, userId, role: "leader" }),
     ]);
     return { id };
@@ -217,8 +210,6 @@ export class TeamsRepository {
     return {
       id: team.id,
       name: team.name,
-      categoryId: team.categoryId as CategoryId | null,
-      sex: team.sex,
       role,
       members,
       invitations: role === "leader" ? await this.pendingInvitations(teamId) : [],
@@ -413,11 +404,10 @@ export class TeamsRepository {
 
   async createTeamSession(input: CreateTeamSessionInput): Promise<{ id: string }> {
     await this.requireLeader(input.teamId);
-    await this.assertCategory(input.categoryId);
     const id = randomUUID();
     await this.db
       .insert(teamSessions)
-      .values({ id, teamId: input.teamId, date: input.date, categoryId: input.categoryId, name: input.name ?? null });
+      .values({ id, teamId: input.teamId, date: input.date, name: input.name ?? null });
     return { id };
   }
 
@@ -441,7 +431,6 @@ export class TeamsRepository {
       .select({
         id: teamSessions.id,
         date: teamSessions.date,
-        categoryId: teamSessions.categoryId,
         name: teamSessions.name,
         attendeeCount: sql<number>`(select count(*) from sessions s where s.team_session_id = team_sessions.id)`,
         attended: sql<number>`(select count(*) from sessions s where s.team_session_id = team_sessions.id and s.user_id = ${userId})`,
@@ -449,11 +438,7 @@ export class TeamsRepository {
       .from(teamSessions)
       .where(eq(teamSessions.teamId, teamId))
       .orderBy(desc(teamSessions.date), desc(teamSessions.createdAt), asc(teamSessions.id));
-    return rows.map((r) => ({
-      ...r,
-      categoryId: r.categoryId as CategoryId,
-      attended: r.attended > 0,
-    }));
+    return rows.map((r) => ({ ...r, attended: r.attended > 0 }));
   }
 
   /**
@@ -522,6 +507,7 @@ export class TeamsRepository {
     const mine = await this.db
       .select({
         id: sessions.id,
+        categoryId: sessions.categoryId,
         type: sessions.type,
         totalReps: sessions.totalReps,
         complete: sessions.complete,
@@ -533,20 +519,23 @@ export class TeamsRepository {
         and(
           eq(sessions.userId, userId),
           eq(sessions.date, ts.date),
-          eq(sessions.categoryId, ts.categoryId),
           or(isNull(sessions.teamSessionId), eq(sessions.teamSessionId, teamSessionId)),
         ),
       )
       .orderBy(desc(sessions.createdAt), asc(sessions.id));
 
     return {
-      teamSession: { id: ts.id, teamId: ts.teamId, date: ts.date, categoryId: ts.categoryId as CategoryId, name: ts.name },
+      teamSession: { id: ts.id, teamId: ts.teamId, date: ts.date, name: ts.name },
       ranked: ranked.map((entry) => {
         const attendee = bySession.get(entry.sessionId);
         return { ...entry, results: attendee?.results ?? [], former: attendee?.former ?? false };
       }),
       unranked: unranked.map((entry) => bySession.get(entry.sessionId) as Attendee),
-      myCandidates: mine.map(({ teamSessionId: linkedTo, ...rest }) => ({ ...rest, linked: linkedTo === teamSessionId })),
+      myCandidates: mine.map(({ teamSessionId: linkedTo, categoryId, ...rest }) => ({
+        ...rest,
+        categoryId: categoryId as CategoryId,
+        linked: linkedTo === teamSessionId,
+      })),
     };
   }
 
@@ -554,12 +543,12 @@ export class TeamsRepository {
 
   /**
    * Links one of the caller's own sessions to a team session of a team they belong to, on the
-   * same date and category. A member has one session per team session: linking another replaces it.
+   * same date (any category). A member has one session per team session: linking another replaces it.
    */
   async linkSession(sessionId: string, teamSessionId: string): Promise<void> {
     const userId = this.actor();
     const [session] = await this.db
-      .select({ id: sessions.id, date: sessions.date, categoryId: sessions.categoryId })
+      .select({ id: sessions.id, date: sessions.date })
       .from(sessions)
       .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
     // Same answer for "missing" and "someone else's".
@@ -567,11 +556,8 @@ export class TeamsRepository {
     const [ts] = await this.db.select().from(teamSessions).where(eq(teamSessions.id, teamSessionId));
     if (!ts) throw new NotFoundError("Team session");
     await this.membership(ts.teamId);
-    if (!canLinkSession({ date: session.date, categoryId: session.categoryId as CategoryId }, {
-      date: ts.date,
-      categoryId: ts.categoryId as CategoryId,
-    })) {
-      throw new TeamConflictError("The session must match the team session date and category");
+    if (!canLinkSession(session, ts)) {
+      throw new TeamConflictError("The session must match the team session date");
     }
     await this.runBatch([
       this.db
@@ -624,7 +610,6 @@ export class TeamsRepository {
         teamSessionId: teamSessions.id,
         teamSessionName: teamSessions.name,
         date: teamSessions.date,
-        categoryId: teamSessions.categoryId,
         memberUserId: teamMembers.userId,
       })
       .from(sessions)
@@ -632,22 +617,18 @@ export class TeamsRepository {
       .innerJoin(teams, eq(teams.id, teamSessions.teamId))
       .leftJoin(teamMembers, and(eq(teamMembers.teamId, teams.id), eq(teamMembers.userId, userId)))
       .where(eq(sessions.userId, userId));
-    return rows.map(({ memberUserId, categoryId, ...row }) => ({
-      ...row,
-      categoryId: categoryId as CategoryId,
-      member: memberUserId !== null,
-    }));
+    return rows.map(({ memberUserId, ...row }) => ({ ...row, member: memberUserId !== null }));
   }
 
-  /** Team sessions of the caller's teams that a session on this date and category could join. */
-  async listLinkableTeamSessions(date: string, categoryId: CategoryId): Promise<LinkableTeamSession[]> {
+  /** Team sessions of the caller's teams that a session on this date could join. */
+  async listLinkableTeamSessions(date: string): Promise<LinkableTeamSession[]> {
     const userId = this.actor();
     return this.db
       .select({ id: teamSessions.id, teamId: teams.id, teamName: teams.name, name: teamSessions.name })
       .from(teamSessions)
       .innerJoin(teamMembers, and(eq(teamMembers.teamId, teamSessions.teamId), eq(teamMembers.userId, userId)))
       .innerJoin(teams, eq(teams.id, teamSessions.teamId))
-      .where(and(eq(teamSessions.date, date), eq(teamSessions.categoryId, categoryId)))
+      .where(eq(teamSessions.date, date))
       .orderBy(asc(teams.name), asc(teamSessions.id));
   }
 

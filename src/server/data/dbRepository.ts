@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import { exercises, rateLimits, sessions, stationResults, teamSessions, users, weightEntries } from "@/db/schema";
@@ -308,11 +308,11 @@ export class DbRepository implements Repository {
           }),
     ];
     if (mode === "upsert") {
-      // An edit that moves the session off its team session's date or category unlinks it.
+      // An edit that moves the session off its team session's date unlinks it (the category is free).
       const mismatched = this.db
         .select({ id: teamSessions.id })
         .from(teamSessions)
-        .where(or(ne(teamSessions.date, row.date), ne(teamSessions.categoryId, row.categoryId)));
+        .where(ne(teamSessions.date, row.date));
       statements.push(
         this.db
           .update(sessions)

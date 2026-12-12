@@ -99,8 +99,8 @@ export async function unlinkSessionAction(input: unknown) {
 
 export async function listLinkableTeamSessionsAction(input: unknown): Promise<TeamResult<LinkableTeamSession[]>> {
   return run(async (repository) => {
-    const { date, categoryId } = linkableQuerySchema.parse(input);
-    return repository.listLinkableTeamSessions(date, categoryId);
+    const { date } = linkableQuerySchema.parse(input);
+    return repository.listLinkableTeamSessions(date);
   });
 }
 
