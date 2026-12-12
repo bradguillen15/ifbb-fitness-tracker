@@ -43,7 +43,7 @@ Route: one delegated writer for R1-R4 (writer trigger), hands-on verification by
 - [x] R2 Rankings by reps only, with sex and category shown and filterable, in the team session and in the team ranking.
 - [x] R3 Sub-leaders: role, permissions, appoint/dismiss, transfer, UI; no emails in team data.
 - [x] R4 Demo teams in `pnpm dev:local` / `pnpm db:reset`, README table of users and roles.
-- [ ] R5 Hands-on check of every role in the running demo.
+- [x] R5 Hands-on check of every role in the running demo.
 
 ## Progress
 - R1 done (f2d4028). Migration 0008 rebuilds `teams` and `team_sessions`; `src/db/migrate.test.ts` applies 0000-0007 with data and checks every row, link and foreign key action. `pnpm db:migrate` verified by hand on a temp `file:` database.
@@ -51,6 +51,9 @@ Route: one delegated writer for R1-R4 (writer trigger), hands-on verification by
 - R3 done (80353e2). Sub-leader role and permissions as pure domain functions, enforced in the repository with role guards in the WHERE clauses; no emails in team payloads.
 - R4 done (77b3fa4). Demo teams seeded only by `scripts/seed-local.ts` (`demoTeams` option); README section with users and roles.
 - Checks after R4: `pnpm lint`, `pnpm typecheck`, `pnpm test` (326), `pnpm build`, `pnpm test:e2e` (56) all pass.
+- R5 done (3a4ddc1). Checked `pnpm dev:local` on a database from 2026-12-05 as sub-leader, leader (390px) and member: controls per role, 1-1-3 tie, filters, no emails in page or payload. Found and fixed ranking cards too narrow at 1024px. Lint, typecheck, unit (326) and e2e (56) pass again.
+- The remote libsql client also turns foreign keys off in `migrate()` (read in its source, not run against Turso).
+- Engram mirror pending: the save was blocked by the session's auto mode.
 
 ## Next step
-R5 (hands-on check of every role in the running demo).
+Push and open the PR (user's decision).
