@@ -39,13 +39,15 @@ Branch `feat/team-roles-and-demo` from `origin/main`. Forecast: about 800 author
 Route: one delegated writer for R1-R4 (writer trigger), hands-on verification by the parent.
 
 ## Tasks
-- [ ] R1 Teams and team sessions without sex/category: schema, migration 0008, data-preserving migration test, repository, forms, link rule by date.
-- [ ] R2 Rankings by reps only, with sex and category shown and filterable, in the team session and in the team ranking.
+- [x] R1 Teams and team sessions without sex/category: schema, migration 0008, data-preserving migration test, repository, forms, link rule by date.
+- [x] R2 Rankings by reps only, with sex and category shown and filterable, in the team session and in the team ranking.
 - [ ] R3 Sub-leaders: role, permissions, appoint/dismiss, transfer, UI; no emails in team data.
 - [ ] R4 Demo teams in `pnpm dev:local` / `pnpm db:reset`, README table of users and roles.
 - [ ] R5 Hands-on check of every role in the running demo.
 
 ## Progress
+- R1 done (f2d4028). Migration 0008 rebuilds `teams` and `team_sessions`; `src/db/migrate.test.ts` applies 0000-0007 with data and checks every row, link and foreign key action. `pnpm db:migrate` verified by hand on a temp `file:` database.
+- R2 done (5aa49b1). Reps-only ranking, flat attendee list, category and sex filters in the day ranking.
 
 ## Next step
-R1.
+R3.
