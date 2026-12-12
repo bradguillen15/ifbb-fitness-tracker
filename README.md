@@ -25,13 +25,41 @@ Usuarios demo (contraseña `password`):
 
 Sin iniciar sesión la app sigue funcionando como invitado (datos en `localStorage`).
 
+### Equipos de demostración
+
+`pnpm dev:local`, `pnpm db:seed` y `pnpm db:reset` también crean dos equipos con datos ficticios para probar cada rol sin armar nada a mano. Se siembran solo con estos scripts locales: las pruebas (unitarias y e2e) usan únicamente los usuarios de arriba. Además de los usuarios anteriores, todos con contraseña `password`:
+
+| Correo | Nombre | Equipo Demo | Equipo de Atleta Dos |
+| --- | --- | --- | --- |
+| `atleta@demo.local` | Atleta Demo | Líder | Miembro |
+| `atleta2@demo.local` | Atleta Dos | Miembro | Líder |
+| `sublider@demo.local` | Sofía Sublíder | Sublíder | — |
+| `miembro@demo.local` | Mateo Miembro | Miembro | — |
+| `miembro2@demo.local` | Marta Miembro | Miembro | — |
+| `invitado@demo.local` | Ivo Invitado | Invitación pendiente (la envió Sofía) | — |
+| `exmiembro@demo.local` | Ernesto Exmiembro | Ya no es miembro, pero su asistencia sigue en el registro | — |
+
+Qué probar con cada cuenta (en **Equipos**):
+
+- **Líder** (`atleta@demo.local` en Equipo Demo): nombrar y quitar sublíderes, ceder el liderazgo, quitar a cualquiera, invitar, cancelar invitaciones y crear o borrar sesiones de equipo.
+- **Sublíder** (`sublider@demo.local`): invita, cancela invitaciones, crea y borra sesiones de equipo y solo puede quitar a miembros; no ve los botones de líder, sublíder ni ceder el liderazgo.
+- **Miembro** (`miembro@demo.local`): solo ve miembros, sesiones y rankings; no gestiona nada y puede salir del equipo.
+- **Invitado** (`invitado@demo.local`): acepta o rechaza la invitación; ve "Te invitó Sofía Sublíder", quien la envió de verdad.
+- **Mismo usuario, dos roles**: `atleta@demo.local` es líder del Equipo Demo y miembro del Equipo de Atleta Dos; `atleta2@demo.local`, al revés.
+
+El Equipo Demo tiene tres sesiones de equipo (noviembre y diciembre de 2026, una sin nombre) con personas de ambos sexos y de las tres categorías en la misma fecha, un empate en repeticiones (comparten lugar), una sesión incompleta (sin lugar en el ranking) y una persona que ya salió del equipo. Prueba los filtros de categoría y sexo en el ranking del día.
+
+Para ver a dos personas a la vez, abre una ventana privada (o un perfil de navegador distinto) por cada usuario: la sesión vive en cookies, así que en la misma ventana solo cabe una.
+
+Si en la demo cambias roles, quitas miembros o borras sesiones, volver a ejecutar `pnpm db:seed` no deshace nada: un equipo solo se vuelve a crear si borraste el equipo entero. Para empezar de cero, usa `pnpm db:reset` (borra `ifbb-local.db` y vuelve a sembrar todo). Cada vez que se siembra se vacían los contadores de límite de intentos locales, para que cambiar de usuario seguido no te bloquee.
+
 ### Scripts de base de datos
 
 | Script | Qué hace |
 | --- | --- |
 | `pnpm db:generate` | Genera una migración SQL en `drizzle/` a partir de `src/db/schema.ts`. |
 | `pnpm db:migrate` | Aplica las migraciones a la base de `TURSO_DATABASE_URL`. |
-| `pnpm db:seed` | Migra y siembra la base local (idempotente). Solo acepta URLs `file:`. |
+| `pnpm db:seed` | Migra y siembra la base local, con los equipos de demostración (idempotente). Solo acepta URLs `file:`. |
 | `pnpm db:catalog` | Inserta solo el catálogo en la base de `TURSO_DATABASE_URL` (local o Turso). |
 | `pnpm db:reset` | Borra `ifbb-local.db` (y `-wal`/`-shm`), migra y siembra de nuevo. |
 
