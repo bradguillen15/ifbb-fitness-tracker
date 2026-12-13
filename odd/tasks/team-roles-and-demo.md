@@ -44,6 +44,7 @@ Route: one delegated writer for R1-R4 (writer trigger), hands-on verification by
 - [x] R3 Sub-leaders: role, permissions, appoint/dismiss, transfer, UI; no emails in team data.
 - [x] R4 Demo teams in `pnpm dev:local` / `pnpm db:reset`, README table of users and roles.
 - [x] R5 Hands-on check of every role in the running demo.
+- [x] R6 Member actions in a "⋯" menu, each confirmed in one sentence; crown and shield icons for leader and sub-leader instead of the words.
 
 ## Progress
 - R1 done (f2d4028). Migration 0008 rebuilds `teams` and `team_sessions`; `src/db/migrate.test.ts` applies 0000-0007 with data and checks every row, link and foreign key action. `pnpm db:migrate` verified by hand on a temp `file:` database.
@@ -53,7 +54,8 @@ Route: one delegated writer for R1-R4 (writer trigger), hands-on verification by
 - Checks after R4: `pnpm lint`, `pnpm typecheck`, `pnpm test` (326), `pnpm build`, `pnpm test:e2e` (56) all pass.
 - R5 done (3a4ddc1). Checked `pnpm dev:local` on a database from 2026-12-05 as sub-leader, leader (390px) and member: controls per role, 1-1-3 tie, filters, no emails in page or payload. Found and fixed ranking cards too narrow at 1024px. Lint, typecheck, unit (326) and e2e (56) pass again.
 - The remote libsql client also turns foreign keys off in `migrate()` (read in its source, not run against Turso).
+- R6 done (user feedback after R5: the buttons were noise). Menu follows the ARIA menu button pattern; appointing and dismissing now also confirm. Lint, typecheck, unit (326) and e2e (56) pass; checked in the demo at desktop and 375px, menu stays on screen, no console errors.
 - Engram mirror pending: the save was blocked by the session's auto mode.
 
 ## Next step
-Push and open the PR (user's decision).
+Merge authorized by the user once checks pass: push, PR to main, merge.

@@ -28,7 +28,6 @@ export function TeamScreen({ team, sessions, ranking, currentUserId }: TeamScree
         ← {t.teams.back}
       </Link>
       <PageHeader title={team.name} />
-      <p className="m-0 text-[13px] text-muted">{t.teams.roles[team.role]}</p>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start lg:gap-6">
         <div className="flex flex-col gap-4 lg:gap-6">
           <MembersCard team={team} currentUserId={currentUserId} />

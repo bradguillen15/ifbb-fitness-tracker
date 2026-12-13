@@ -10,6 +10,7 @@ import { useI18n } from "@/hooks/useLocale";
 import { createTeamAction } from "@/server/actions/teams";
 import type { MyInvitation, TeamSummary } from "@/server/data/teamsRepository";
 import { InvitationsCard } from "./InvitationsCard";
+import { RoleIcon } from "./RoleIcon";
 import { usePerform } from "./usePerform";
 
 /** Pending invitations on top, then the signed-in user's teams and the form to create one. */
@@ -34,10 +35,11 @@ export function TeamsScreen({ teams, invitations }: { teams: TeamSummary[]; invi
                   style={{ borderBottomColor: "var(--divider-soft)" }}
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="m-0 truncate text-[15px] font-semibold">{team.name}</p>
-                    <p className="m-0 text-[12px] text-muted">
-                      {t.teams.roles[team.role]} · {t.teams.members(team.memberCount)}
+                    <p className="m-0 flex items-center gap-1.5 text-[15px] font-semibold">
+                      <span className="truncate">{team.name}</span>
+                      <RoleIcon role={team.role} />
                     </p>
+                    <p className="m-0 text-[12px] text-muted">{t.teams.members(team.memberCount)}</p>
                   </div>
                   <Link
                     href={`/equipos/${team.id}`}

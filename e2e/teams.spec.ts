@@ -46,6 +46,18 @@ async function inviteAndAccept(leader: Page, invitee: Page, teamName: string, em
   await acceptInvitation(invitee, teamName);
 }
 
+/** Opens the "⋯" menu of one member and picks an action. */
+async function openMemberMenu(page: Page, name: string) {
+  await page.getByRole("region", { name: "Miembros" }).getByRole("button", { name: `Opciones para ${name}` }).click();
+  return page.getByRole("menu", { name: `Opciones para ${name}` });
+}
+
+async function memberAction(page: Page, name: string, action: string, confirmLabel: string) {
+  const menu = await openMemberMenu(page, name);
+  await menu.getByRole("menuitem", { name: action }).click();
+  await page.getByRole("dialog").getByRole("button", { name: confirmLabel }).click();
+}
+
 const navTeamsLink = (page: Page) => page.getByRole("navigation", { name: "Menú principal" }).getByRole("link", { name: /^Equipos/ });
 
 async function twoUsers(browser: Browser, baseURL: string | undefined, other = MEMBER) {
@@ -97,14 +109,13 @@ test.describe("teams", () => {
       await expect(navTeamsLink(second.page)).toHaveText("Equipos");
       // A plain member sees no leader controls.
       await expect(second.page.getByRole("region", { name: "Invitar" })).toHaveCount(0);
-      await expect(second.page.getByRole("button", { name: /^Quitar a/ })).toHaveCount(0);
+      await expect(second.page.getByRole("button", { name: /^Opciones para/ })).toHaveCount(0);
       await expect(second.page.getByRole("button", { name: "Salir del equipo" })).toBeEnabled();
 
       await gotoReady(page, `/equipos/${teamId}`);
       await expect(page.getByRole("heading", { name: "Miembros · 2" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Invitaciones pendientes · 0" })).toBeVisible();
-      await page.getByRole("button", { name: "Quitar a Atleta Dos" }).click();
-      await page.getByRole("button", { name: "Sí, quitar" }).click();
+      await memberAction(page, "Atleta Dos", "Quitar del equipo", "Sí, quitar");
       await expect(page.getByRole("heading", { name: "Miembros · 1" })).toBeVisible();
 
       // Access ends immediately for the removed member.
@@ -150,8 +161,7 @@ test.describe("teams", () => {
       await expect(page.getByRole("button", { name: "Salir del equipo" })).toBeDisabled();
       await expect(inMain(page, "Antes de salir, cede el liderazgo a otro miembro.")).toBeVisible();
 
-      await page.getByRole("button", { name: "Hacer líder a Atleta Dos" }).click();
-      await page.getByRole("button", { name: "Sí, ceder" }).click();
+      await memberAction(page, "Atleta Dos", "Hacer líder", "Sí, ceder");
       await expect(page.getByRole("button", { name: "Salir del equipo" })).toBeEnabled();
       await expect(page.getByRole("region", { name: "Invitar" })).toHaveCount(0);
 
@@ -181,39 +191,51 @@ test.describe("teams", () => {
       await inviteAndAccept(page, sub.page, name, MEMBER, "Atleta Dos");
       await gotoReady(page, `/equipos/${teamId}`);
 
-      // The leader sees every control for the other person, and they fit a 390px phone.
+      // The leader's actions for the other person sit in one "⋯" menu, which fits a 390px phone.
       const members = page.getByRole("region", { name: "Miembros" });
-      for (const label of ["Hacer sublíder a Atleta Dos", "Hacer líder a Atleta Dos", "Quitar a Atleta Dos"]) {
-        await expect(members.getByRole("button", { name: label })).toBeVisible();
-      }
-      await expect(members.getByRole("button", { name: "Quitar como sublíder a Atleta Dos" })).toHaveCount(0);
-      await page.setViewportSize({ width: 390, height: 844 });
       const row = members.getByRole("listitem").filter({ hasText: "Atleta Dos" });
-      for (const button of await row.getByRole("button").all()) {
-        const box = await button.boundingBox();
+      await expect(row.getByRole("button")).toHaveCount(1);
+      await page.setViewportSize({ width: 390, height: 844 });
+      let menu = await openMemberMenu(page, "Atleta Dos");
+      await expect(menu.getByRole("menuitem")).toHaveText(["Hacer sublíder", "Hacer líder", "Quitar del equipo"]);
+      for (const element of [row.getByRole("button"), ...(await menu.getByRole("menuitem").all())]) {
+        const box = await element.boundingBox();
         expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
         expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      // Escape closes the menu and gives the focus back to its button.
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await expect(row.getByRole("button", { name: "Opciones para Atleta Dos" })).toBeFocused();
       await page.setViewportSize({ width: 1440, height: 900 });
 
-      // Appointing needs no dialog: a toast confirms it and the row changes at once.
-      await members.getByRole("button", { name: "Hacer sublíder a Atleta Dos" }).click();
+      // Every action asks first, in one sentence; cancelling changes nothing.
+      menu = await openMemberMenu(page, "Atleta Dos");
+      await menu.getByRole("menuitem", { name: "Hacer sublíder" }).click();
+      const dialog = page.getByRole("dialog", { name: "¿Hacer sublíder?" });
+      await expect(dialog).toContainText("Atleta Dos podrá invitar personas, crear sesiones y quitar miembros del equipo.");
+      await dialog.getByRole("button", { name: "Cancelar" }).click();
+      await expect(row.getByRole("img", { name: "Sublíder" })).toHaveCount(0);
+
+      // Confirmed, a toast says so and the row shows the sub-leader icon at once.
+      await memberAction(page, "Atleta Dos", "Hacer sublíder", "Sí, hacer sublíder");
       await expect(page.getByText("Atleta Dos ahora es sublíder")).toBeVisible();
-      await expect(row).toContainText("Sublíder");
-      await expect(members.getByRole("button", { name: "Quitar como sublíder a Atleta Dos" })).toBeVisible();
-      await expect(members.getByRole("button", { name: "Hacer sublíder a Atleta Dos" })).toHaveCount(0);
+      await expect(row.getByRole("img", { name: "Sublíder" })).toBeVisible();
+      await expect(members.getByRole("listitem").filter({ hasText: "Atleta Demo" }).getByRole("img", { name: "Líder" })).toBeVisible();
+      menu = await openMemberMenu(page, "Atleta Dos");
+      await expect(menu.getByRole("menuitem")).toHaveText(["Quitar sublíder", "Hacer líder", "Quitar del equipo"]);
+      await page.keyboard.press("Escape");
 
       // The sub-leader gets the management cards but none of the leader-only controls.
       await gotoReady(sub.page, `/equipos/${teamId}`);
       const subMembers = sub.page.getByRole("region", { name: "Miembros" });
       await expect(subMembers.getByText("Atleta Dos (tú)")).toBeVisible();
-      await expect(subMembers.getByText("Sublíder")).toBeVisible();
+      await expect(subMembers.getByRole("listitem").filter({ hasText: "Atleta Dos (tú)" }).getByRole("img", { name: "Sublíder" })).toBeVisible();
       await expect(sub.page.getByRole("region", { name: "Invitar" })).toBeVisible();
       await expect(sub.page.getByRole("form", { name: "Nueva sesión de equipo" })).toBeVisible();
-      await expect(subMembers.getByRole("button", { name: /^Hacer líder a/ })).toHaveCount(0);
-      await expect(subMembers.getByRole("button", { name: /sublíder a/ })).toHaveCount(0);
-      await expect(subMembers.getByRole("button", { name: "Quitar a Atleta Demo" })).toHaveCount(0);
+      // Its only control is removing plain members: no menu at all on the leader's row.
+      await expect(subMembers.getByRole("button", { name: "Opciones para Atleta Demo" })).toHaveCount(0);
       await expect(sub.page.getByRole("button", { name: "Salir del equipo" })).toBeEnabled();
 
       // It can create a team session...
@@ -238,23 +260,24 @@ test.describe("teams", () => {
 
       // A sub-leader removes a plain member.
       await gotoReady(sub.page, `/equipos/${teamId}`);
-      await sub.page.getByRole("button", { name: "Quitar a Admin Demo" }).click();
-      await sub.page.getByRole("button", { name: "Sí, quitar" }).click();
+      const subMenu = await openMemberMenu(sub.page, "Admin Demo");
+      await expect(subMenu.getByRole("menuitem")).toHaveText(["Quitar del equipo"]);
+      await subMenu.getByRole("menuitem", { name: "Quitar del equipo" }).click();
+      await sub.page.getByRole("dialog").getByRole("button", { name: "Sí, quitar" }).click();
       await expect(sub.page.getByRole("heading", { name: "Miembros · 2" })).toBeVisible();
       await gotoReady(guest.page, `/equipos/${teamId}`);
       await expect(guest.page.getByText("This page could not be found.")).toBeVisible();
 
       // Dismissed, the sub-leader keeps the team as a member and loses every control.
       await gotoReady(page, `/equipos/${teamId}`);
-      await members.getByRole("button", { name: "Quitar como sublíder a Atleta Dos" }).click();
+      await memberAction(page, "Atleta Dos", "Quitar sublíder", "Sí, quitar sublíder");
       await expect(page.getByText("Atleta Dos ya no es sublíder")).toBeVisible();
-      await expect(members.getByRole("button", { name: "Hacer sublíder a Atleta Dos" })).toBeVisible();
+      await expect(row.getByRole("img", { name: "Sublíder" })).toHaveCount(0);
       await gotoReady(sub.page, `/equipos/${teamId}`);
       await expect(sub.page.getByRole("heading", { name: "Miembros · 2" })).toBeVisible();
       await expect(sub.page.getByRole("region", { name: "Invitar" })).toHaveCount(0);
       await expect(sub.page.getByRole("form", { name: "Nueva sesión de equipo" })).toHaveCount(0);
-      await expect(sub.page.getByRole("button", { name: /^Quitar a/ })).toHaveCount(0);
-      await expect(sub.page.getByRole("region", { name: "Miembros" }).getByText("Miembro", { exact: true })).toBeVisible();
+      await expect(sub.page.getByRole("button", { name: /^Opciones para/ })).toHaveCount(0);
     } finally {
       await sub.close();
       await guest.close();
@@ -455,8 +478,7 @@ test.describe("teams", () => {
       await expect(member.page.getByRole("link", { name: label })).toHaveAttribute("href", detailUrl.replace(/^https?:\/\/[^/]+/, ""));
 
       await gotoReady(page, `/equipos/${teamId}`);
-      await page.getByRole("button", { name: "Quitar a Atleta Dos" }).click();
-      await page.getByRole("button", { name: "Sí, quitar" }).click();
+      await memberAction(page, "Atleta Dos", "Quitar del equipo", "Sí, quitar");
       await expect(page.getByRole("heading", { name: "Miembros · 1" })).toBeVisible();
 
       // The record stays: plain text now, no link, and no access to the team.
