@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, or } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import { sessions, teamInvitations, teamMembers, teamSessions, teams } from "@/db/schema";
@@ -20,7 +20,7 @@ export function deleteTeamStatements(db: Db, teamId: string): BatchItem<"sqlite"
 
 /**
  * Team cleanup for an account being deleted: a team the user leads moves to its longest-standing
- * member, or is deleted when the user is alone in it; then the user's memberships go.
+ * sub-leader, else its longest-standing member, or is deleted when the user is alone in it; then the user's memberships go.
  */
 export async function accountDeletionTeamStatements(db: Db, userId: string): Promise<BatchItem<"sqlite">[]> {
   const led = await db
@@ -33,7 +33,11 @@ export async function accountDeletionTeamStatements(db: Db, userId: string): Pro
       .select({ userId: teamMembers.userId })
       .from(teamMembers)
       .where(and(eq(teamMembers.teamId, teamId), ne(teamMembers.userId, userId)))
-      .orderBy(asc(teamMembers.joinedAt), asc(teamMembers.userId))
+      .orderBy(
+        asc(sql`case ${teamMembers.role} when 'subleader' then 0 else 1 end`),
+        asc(teamMembers.joinedAt),
+        asc(teamMembers.userId),
+      )
       .limit(1);
     if (heir) {
       statements.push(

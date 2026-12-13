@@ -41,7 +41,7 @@ export function InvitationsCard({ invitations }: { invitations: MyInvitation[] }
           >
             <div className="min-w-0 flex-1">
               <p className="m-0 truncate text-[15px] font-semibold">{invitation.teamName}</p>
-              <p className="m-0 text-[12px] text-muted">{t.teams.invitedBy(invitation.leaderName)}</p>
+              <p className="m-0 text-[12px] text-muted">{t.teams.invitedBy(invitation.inviterName)}</p>
             </div>
             <div className="flex gap-1.5">
               <button

@@ -1,25 +1,25 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CategoryPills } from "@/components/ui/CategoryPills";
 import { OptionToggle } from "@/components/ui/OptionToggle";
 import { formatDate } from "@/domain/dates";
 import {
   buildTeamRanking,
-  defaultRankingFilters,
+  DEFAULT_RANKING_FILTERS,
   type RankCandidate,
   type RankingFilters,
 } from "@/domain/teams";
 import { useI18n } from "@/hooks/useLocale";
-import type { TeamDetail } from "@/server/data/teamsRepository";
+import { CategorySexFilters } from "./CategorySexFilters";
 
 /**
- * Overall ranking: each member's best complete session, filtered by category, sex and type.
+ * Overall ranking: each member's best complete session, filtered by category, sex and type (all by
+ * default). Only the reps decide the position.
  * The server sends each member's best session per category and type; filtering is instant on the client.
  */
-export function RankingCard({ team, candidates }: { team: TeamDetail; candidates: RankCandidate[] }) {
+export function RankingCard({ candidates }: { candidates: RankCandidate[] }) {
   const { t, locale } = useI18n();
-  const [filters, setFilters] = useState<RankingFilters>(() => defaultRankingFilters(team));
+  const [filters, setFilters] = useState<RankingFilters>(DEFAULT_RANKING_FILTERS);
   const ranking = useMemo(() => buildTeamRanking(candidates, filters), [candidates, filters]);
   const kind = (type: "training" | "competition") => (type === "training" ? t.registrar.training : t.registrar.competition);
 
@@ -28,26 +28,7 @@ export function RankingCard({ team, candidates }: { team: TeamDetail; candidates
       <h2 className="font-display m-0 text-[18px] font-bold">{t.teams.rankingTitle}</h2>
       <p className="m-0 text-[12px] text-muted">{t.teams.rankingIntro}</p>
       <div role="group" aria-label={t.teams.rankingFilters} className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[12px] text-muted">{t.teams.rankingCategory}</span>
-          <CategoryPills
-            includeAll
-            ariaLabel={t.teams.rankingCategory}
-            value={filters.categoryId}
-            onChange={(categoryId) => setFilters((f) => ({ ...f, categoryId }))}
-          />
-        </div>
-        <OptionToggle
-          label={t.sex.label}
-          value={filters.sex}
-          onChange={(sex) => setFilters((f) => ({ ...f, sex }))}
-          inset
-          options={[
-            { id: "all", label: t.teams.rankingAll },
-            { id: "male", label: t.sex.male },
-            { id: "female", label: t.sex.female },
-          ]}
-        />
+        <CategorySexFilters filters={filters} onChange={setFilters} />
         <OptionToggle
           label={t.teams.rankingTypeLabel}
           value={filters.type}
@@ -74,7 +55,12 @@ export function RankingCard({ team, candidates }: { team: TeamDetail; candidates
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-[14px] font-semibold">{entry.name}</span>
                 <span className="text-[12px] text-muted">
-                  {t.teams.rankingEntry(t.categories[entry.categoryId], formatDate(entry.date, locale), kind(entry.type))}
+                  {t.teams.rankingEntry(
+                    t.categories[entry.categoryId],
+                    entry.sex ? t.sex[entry.sex] : null,
+                    formatDate(entry.date, locale),
+                    kind(entry.type),
+                  )}
                 </span>
               </span>
               <span className="font-display tnum text-[20px] font-bold">{t.common.reps(entry.totalReps)}</span>

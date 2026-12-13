@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { formatDate } from "@/domain/dates";
+import { DEFAULT_SESSION_RANKING_FILTERS, rankAttendees, type SessionRankingFilters } from "@/domain/teams";
 import { useI18n } from "@/hooks/useLocale";
 import { linkSessionAction, unlinkSessionAction } from "@/server/actions/teams";
 import type { Attendee, TeamSessionDetail } from "@/server/data/teamsRepository";
+import { CategorySexFilters } from "./CategorySexFilters";
 import { usePerform } from "./usePerform";
 
 interface TeamSessionScreenProps {
@@ -15,11 +17,17 @@ interface TeamSessionScreenProps {
   currentUserId: string;
 }
 
-/** One team session: everyone who linked a session (former members flagged), reps per station and the ranking of the day. */
+/**
+ * One team session: everyone who linked a session (former members flagged), reps per station and
+ * the ranking of the day, which can be filtered by category and sex (the positions are recomputed
+ * inside the filtered list, on the client).
+ */
 export function TeamSessionScreen({ teamName, detail, currentUserId }: TeamSessionScreenProps) {
   const { t, locale } = useI18n();
-  const { teamSession, ranked, unranked } = detail;
-  const title = teamSession.name ?? t.teams.sessionLabel(t.categories[teamSession.categoryId], formatDate(teamSession.date, locale));
+  const { teamSession, attendees } = detail;
+  const [filters, setFilters] = useState<SessionRankingFilters>(DEFAULT_SESSION_RANKING_FILTERS);
+  const { ranked, unranked } = useMemo(() => rankAttendees(attendees, filters), [attendees, filters]);
+  const title = teamSession.name ?? t.teams.sessionLabel(formatDate(teamSession.date, locale));
 
   return (
     <>
@@ -30,18 +38,25 @@ export function TeamSessionScreen({ teamName, detail, currentUserId }: TeamSessi
         ← {teamName}
       </Link>
       <PageHeader title={title} />
-      <p className="m-0 text-[13px] text-muted">
-        {t.categories[teamSession.categoryId]} · {formatDate(teamSession.date, locale)}
-      </p>
-      <div className="grid gap-4 lg:grid-cols-[1fr_360px] lg:items-start lg:gap-6">
+      <p className="m-0 text-[13px] text-muted">{formatDate(teamSession.date, locale)}</p>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">
         <section aria-label={t.teams.dayRanking} className="flex flex-col gap-3">
           <h2 className="font-display m-0 text-[18px] font-bold">{t.teams.dayRanking}</h2>
           <p className="m-0 text-[12px] text-muted">{t.teams.attendeesOnly}</p>
-          {ranked.length === 0 && unranked.length === 0 && (
+          {attendees.length === 0 ? (
             <p className="m-0 text-[14px] text-muted">{t.teams.noAttendees}</p>
+          ) : (
+            <div role="group" aria-label={t.teams.rankingFilters} className="flex flex-col gap-3">
+              <CategorySexFilters filters={filters} onChange={setFilters} />
+            </div>
+          )}
+          {attendees.length > 0 && ranked.length === 0 && unranked.length === 0 && (
+            <p role="status" className="m-0 text-[14px] text-muted">
+              {t.teams.attendeesNoMatch}
+            </p>
           )}
           {ranked.length > 0 && (
-            <ol aria-label={t.teams.dayRanking} className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
+            <ol aria-label={t.teams.dayRanking} className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 p-0">
               {ranked.map((entry) => (
                 <AttendeeCard key={entry.sessionId} attendee={entry} rank={entry.rank} isYou={entry.userId === currentUserId} />
               ))}
@@ -50,7 +65,7 @@ export function TeamSessionScreen({ teamName, detail, currentUserId }: TeamSessi
           {unranked.length > 0 && (
             <>
               <h3 className="font-display m-0 mt-2 text-[14px] font-bold text-muted">{t.teams.incompleteTitle}</h3>
-              <ul className="m-0 grid list-none gap-3 p-0 lg:grid-cols-2">
+              <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 p-0">
                 {unranked.map((entry) => (
                   <AttendeeCard key={entry.sessionId} attendee={entry} rank={null} isYou={entry.userId === currentUserId} />
                 ))}
@@ -72,12 +87,17 @@ function AttendeeCard({ attendee, rank, isYou }: { attendee: Attendee; rank: num
         <span className="flex size-[30px] flex-none items-center justify-center rounded-full bg-bg text-[13px] font-bold">
           {rank ?? "–"}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-          {attendee.name}
-          {isYou ? t.teams.you : ""}
-          {attendee.former && <span className="ml-1.5 text-[12px] font-normal text-muted">{t.teams.formerMember}</span>}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-[15px] font-semibold">
+            {attendee.name}
+            {isYou ? t.teams.you : ""}
+            {attendee.former && <span className="ml-1.5 text-[12px] font-normal text-muted">{t.teams.formerMember}</span>}
+          </span>
+          <span className="text-[12px] text-muted">
+            {t.teams.attendeeMeta(t.categories[attendee.categoryId], attendee.sex ? t.sex[attendee.sex] : null)}
+          </span>
         </span>
-        <span className="font-display tnum text-[20px] font-bold">{t.common.reps(attendee.totalReps)}</span>
+        <span className="font-display tnum flex-none whitespace-nowrap text-[20px] font-bold">{t.common.reps(attendee.totalReps)}</span>
       </div>
       <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px]">
         {attendee.results.map((result, index) => (
@@ -93,7 +113,7 @@ function AttendeeCard({ attendee, rank, isYou }: { attendee: Attendee; rank: num
   );
 }
 
-/** Later linking: pick one of my own sessions with the same date and category, or unlink the current one. */
+/** Later linking: pick one of my own sessions of the same date, or unlink the current one. */
 function LinkMySession({ detail }: { detail: TeamSessionDetail }) {
   const { t } = useI18n();
   const { perform, busy } = usePerform();
@@ -147,7 +167,7 @@ function LinkMySession({ detail }: { detail: TeamSessionDetail }) {
                   .filter((c) => !c.linked)
                   .map((c) => (
                     <option key={c.id} value={c.id}>
-                      {t.teams.linkOption(c.totalReps, kind(c.type), c.notes)}
+                      {t.teams.linkOption(t.categories[c.categoryId], c.totalReps, kind(c.type), c.notes)}
                     </option>
                   ))}
               </select>

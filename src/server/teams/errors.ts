@@ -6,11 +6,11 @@ export class UnauthenticatedError extends Error {
   }
 }
 
-/** The caller is a member but the operation is reserved for the team leader. */
-export class NotLeaderError extends Error {
+/** The caller is a member, but their role in the team does not allow this operation. */
+export class ForbiddenError extends Error {
   constructor() {
-    super("Team leader role required");
-    this.name = "NotLeaderError";
+    super("Your role in the team does not allow this");
+    this.name = "ForbiddenError";
   }
 }
 

@@ -1,6 +1,6 @@
 import { ZodError } from "zod";
 import { InvalidDataError, NotFoundError } from "@/server/data/dbRepository";
-import { NotLeaderError, TeamConflictError, UnauthenticatedError, UserNotFoundError } from "./errors";
+import { ForbiddenError, TeamConflictError, UnauthenticatedError, UserNotFoundError } from "./errors";
 
 export type TeamErrorCode =
   | "unauthenticated"
@@ -19,7 +19,7 @@ export type TeamResult<T = void> = { ok: true; data: T } | { ok: false; error: T
 /** Maps the expected failures to a code; anything else is a bug and is rethrown. */
 export function toTeamFailure(error: unknown): TeamResult<never> {
   if (error instanceof UnauthenticatedError) return { ok: false, error: "unauthenticated" };
-  if (error instanceof NotLeaderError) return { ok: false, error: "forbidden" };
+  if (error instanceof ForbiddenError) return { ok: false, error: "forbidden" };
   if (error instanceof ZodError || error instanceof InvalidDataError) return { ok: false, error: "invalid" };
   if (error instanceof NotFoundError) return { ok: false, error: "not_found" };
   if (error instanceof TeamConflictError) return { ok: false, error: error.code };

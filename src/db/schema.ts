@@ -70,12 +70,6 @@ export const users = sqliteTable("users", {
 export const teams = sqliteTable("teams", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
-  /** Optional label, also the default category filter of the team ranking. */
-  categoryId: text("category_id").references(() => categories.id),
-  /** Label and default ranking filter; it never restricts who can join. */
-  sex: text("sex", { enum: ["male", "female", "mixed"] })
-    .notNull()
-    .default("mixed"),
   createdAt: createdAt(),
 });
 
@@ -88,7 +82,8 @@ export const teamMembers = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["leader", "member"] }).notNull(),
+    /** leader | subleader | member (TEAM_ROLES). Plain text with no CHECK, so new roles need no migration. */
+    role: text("role", { enum: ["leader", "subleader", "member"] }).notNull(),
     joinedAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index("team_members_user_idx").on(t.userId)],
@@ -135,9 +130,6 @@ export const teamSessions = sqliteTable(
       .references(() => teams.id, { onDelete: "cascade" }),
     /** ISO date, YYYY-MM-DD. */
     date: text("date").notNull(),
-    categoryId: text("category_id")
-      .notNull()
-      .references(() => categories.id),
     name: text("name"),
     createdAt: createdAt(),
   },

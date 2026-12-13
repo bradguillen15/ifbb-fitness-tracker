@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { Db } from "@/db/client";
 import {
-  categories,
   sessions,
   stationResults,
   teamInvitations,
@@ -15,25 +15,27 @@ import {
 import type { CreateTeamInput, CreateTeamSessionInput } from "@/data/teamSchema";
 import { MAX_TEAM_MEMBERS } from "@/domain/limits";
 import {
+  ASSIGNABLE_ROLES,
+  ROLE_ORDER,
   canLinkSession,
+  canManageTeam,
+  canRemoveMember,
+  canSetRole,
+  canTransferLeadership,
   leaveOutcome,
-  rankAttendees,
   reduceToGroupBests,
+  type AssignableRole,
   type RankCandidate,
-  type RankedEntry,
   type TeamRole,
-  type TeamSex,
 } from "@/domain/teams";
 import type { CategoryId, SessionType, Sex } from "@/domain/types";
-import { NotLeaderError, TeamConflictError, UnauthenticatedError, UserNotFoundError } from "@/server/teams/errors";
+import { ForbiddenError, TeamConflictError, UnauthenticatedError, UserNotFoundError } from "@/server/teams/errors";
 import { InvalidDataError, NotFoundError } from "./dbRepository";
 import { deleteTeamStatements } from "./teamAccount";
 
 export interface TeamSummary {
   id: string;
   name: string;
-  categoryId: CategoryId | null;
-  sex: TeamSex;
   role: TeamRole;
   memberCount: number;
 }
@@ -47,20 +49,17 @@ export interface TeamMemberView {
 export interface TeamDetail {
   id: string;
   name: string;
-  categoryId: CategoryId | null;
-  sex: TeamSex;
   /** The caller's role. */
   role: TeamRole;
   members: TeamMemberView[];
-  /** Pending invitations; only the leader sees them (empty for members). */
+  /** Pending invitations; the leader and the sub-leaders see them (empty for members). */
   invitations: TeamInvitationView[];
 }
 
-/** A pending invitation as the leader sees it. */
+/** A pending invitation as the leader and sub-leaders see it: name and date, never the email. */
 export interface TeamInvitationView {
   userId: string;
   name: string;
-  email: string;
   /** Epoch milliseconds. */
   invitedAt: number;
 }
@@ -69,7 +68,8 @@ export interface TeamInvitationView {
 export interface MyInvitation {
   teamId: string;
   teamName: string;
-  leaderName: string;
+  /** Who actually sent the invitation (the leader or a sub-leader). */
+  inviterName: string;
   /** Epoch milliseconds. */
   invitedAt: number;
 }
@@ -77,7 +77,6 @@ export interface MyInvitation {
 export interface TeamSessionSummary {
   id: string;
   date: string;
-  categoryId: CategoryId;
   name: string | null;
   attendeeCount: number;
   /** True when the caller linked a session to it. */
@@ -94,12 +93,22 @@ export interface AttendeeResult {
 export type Attendee = RankCandidate & { results: AttendeeResult[]; former: boolean };
 
 export interface TeamSessionDetail {
-  teamSession: { id: string; teamId: string; date: string; categoryId: CategoryId; name: string | null };
-  ranked: (RankedEntry & { results: AttendeeResult[]; former: boolean })[];
-  /** Attendees whose session is incomplete: listed, never ranked. */
-  unranked: Attendee[];
-  /** The caller's own sessions that could be linked (same date and category). */
-  myCandidates: { id: string; type: SessionType; totalReps: number; complete: boolean; notes: string; linked: boolean }[];
+  teamSession: { id: string; teamId: string; date: string; name: string | null };
+  /**
+   * Everyone who linked a session, unranked and unfiltered: the screen filters by category and sex
+   * and ranks what is left (incomplete sessions are listed, never ranked).
+   */
+  attendees: Attendee[];
+  /** The caller's own sessions that could be linked (same date, any category). */
+  myCandidates: {
+    id: string;
+    categoryId: CategoryId;
+    type: SessionType;
+    totalReps: number;
+    complete: boolean;
+    notes: string;
+    linked: boolean;
+  }[];
 }
 
 export interface LinkableTeamSession {
@@ -117,7 +126,6 @@ export interface SessionTeamLink {
   teamSessionId: string;
   teamSessionName: string | null;
   date: string;
-  categoryId: CategoryId;
   /** False once the caller left or was removed: no access to the team page. */
   member: boolean;
 }
@@ -129,7 +137,7 @@ export interface TeamRankingData {
 
 /**
  * Teams (members, invitations, team sessions, linking and rankings), bound to one signed-in user.
- * Every method re-checks membership (reads) or leadership (management) in the database;
+ * Every method re-checks membership (reads) or the role the operation needs (management) in the database;
  * `userId` must come from the authenticated session, never from client input. A team the
  * caller does not belong to is reported as "not found", the same as one that does not exist.
  */
@@ -157,18 +165,16 @@ export class TeamsRepository {
     return row;
   }
 
-  private async requireLeader(teamId: string): Promise<void> {
-    if ((await this.membership(teamId)).role !== "leader") throw new NotLeaderError();
+  /** Leader or sub-leader: invite, see and cancel invitations, create and delete team sessions. */
+  private async requireManager(teamId: string): Promise<TeamRole> {
+    const { role } = await this.membership(teamId);
+    if (!canManageTeam(role)) throw new ForbiddenError();
+    return role;
   }
 
   private async memberCount(teamId: string): Promise<number> {
     const [row] = await this.db.select({ n: count() }).from(teamMembers).where(eq(teamMembers.teamId, teamId));
     return row?.n ?? 0;
-  }
-
-  private async assertCategory(categoryId: string): Promise<void> {
-    const [row] = await this.db.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId));
-    if (!row) throw new InvalidDataError(`Unknown category ${categoryId}`);
   }
 
   // -- teams ----------------------------------------------------------------
@@ -179,8 +185,6 @@ export class TeamsRepository {
       .select({
         id: teams.id,
         name: teams.name,
-        categoryId: teams.categoryId,
-        sex: teams.sex,
         role: teamMembers.role,
         memberCount: sql<number>`(select count(*) from team_members m where m.team_id = teams.id)`,
       })
@@ -188,16 +192,15 @@ export class TeamsRepository {
       .innerJoin(teams, eq(teams.id, teamMembers.teamId))
       .where(eq(teamMembers.userId, userId))
       .orderBy(asc(teams.name), asc(teams.id));
-    return rows.map((r) => ({ ...r, categoryId: r.categoryId as CategoryId | null }));
+    return rows;
   }
 
   /** Anyone signed in can create a team and becomes its leader. */
   async createTeam(input: CreateTeamInput): Promise<{ id: string }> {
     const userId = this.actor();
-    if (input.categoryId) await this.assertCategory(input.categoryId);
     const id = randomUUID();
     await this.db.batch([
-      this.db.insert(teams).values({ id, name: input.name, categoryId: input.categoryId ?? null, sex: input.sex }),
+      this.db.insert(teams).values({ id, name: input.name }),
       this.db.insert(teamMembers).values({ teamId: id, userId, role: "leader" }),
     ]);
     return { id };
@@ -212,16 +215,19 @@ export class TeamsRepository {
       .from(teamMembers)
       .innerJoin(users, eq(users.id, teamMembers.userId))
       .where(eq(teamMembers.teamId, teamId))
-      // The leader first, then by join date.
-      .orderBy(desc(sql`${teamMembers.role} = 'leader'`), asc(teamMembers.joinedAt), asc(users.name));
+      // The leader first, then the sub-leaders, then the members; each group by join date.
+      .orderBy(
+        asc(sql`case ${teamMembers.role} when 'leader' then ${ROLE_ORDER.leader} when 'subleader' then ${ROLE_ORDER.subleader} else ${ROLE_ORDER.member} end`),
+        asc(teamMembers.joinedAt),
+        asc(users.name),
+        asc(users.id),
+      );
     return {
       id: team.id,
       name: team.name,
-      categoryId: team.categoryId as CategoryId | null,
-      sex: team.sex,
       role,
       members,
-      invitations: role === "leader" ? await this.pendingInvitations(teamId) : [],
+      invitations: canManageTeam(role) ? await this.pendingInvitations(teamId) : [],
     };
   }
 
@@ -240,39 +246,104 @@ export class TeamsRepository {
     return { deleted: false };
   }
 
+  /**
+   * The leader removes anyone but themselves; a sub-leader removes plain members only. The delete
+   * re-checks both roles in its own WHERE clause, so a role that changed since it was read (a
+   * sub-leader just appointed, the actor just demoted) turns it into a conflict instead of a removal.
+   */
   async removeMember(teamId: string, memberId: string): Promise<void> {
     const userId = this.actor();
-    await this.requireLeader(teamId);
-    if (memberId === userId) throw new TeamConflictError("The leader cannot remove themselves");
-    const [target] = await this.db
-      .select({ userId: teamMembers.userId })
-      .from(teamMembers)
-      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
+    const { role: actorRole } = await this.membership(teamId);
+    if (!canManageTeam(actorRole)) throw new ForbiddenError();
+    if (memberId === userId) throw new TeamConflictError("Leave the team instead of removing yourself");
+    const target = await this.memberRole(teamId, memberId);
     if (!target) throw new NotFoundError("Member");
+    if (!canRemoveMember(actorRole, target)) throw new ForbiddenError();
     // Their sessions keep their links (the record of past team sessions stays); they stop seeing
     // the team at once because every read checks membership.
-    await this.db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
+    const removed = await this.db
+      .delete(teamMembers)
+      .where(
+        and(
+          eq(teamMembers.teamId, teamId),
+          eq(teamMembers.userId, memberId),
+          eq(teamMembers.role, target),
+          this.actorHasRole(teamId, userId, actorRole),
+        ),
+      )
+      .returning({ userId: teamMembers.userId });
+    if (removed.length === 0) throw new TeamConflictError("The roles changed, try again");
   }
 
+  /**
+   * The leader appoints a plain member as sub-leader or dismisses a sub-leader (who stays as a
+   * member). Never "leader", never on the leader's own row: the update only touches a row that
+   * holds the opposite role right now and is conditioned on the caller still leading.
+   */
+  async setMemberRole(teamId: string, memberId: string, role: AssignableRole): Promise<void> {
+    const userId = this.actor();
+    // Even if a caller bypasses the schema: leadership only moves through transferLeadership.
+    if (!ASSIGNABLE_ROLES.includes(role)) throw new InvalidDataError(`Cannot assign the role ${role}`);
+    const { role: actorRole } = await this.membership(teamId);
+    if (actorRole !== "leader") throw new ForbiddenError();
+    if (memberId === userId) throw new TeamConflictError("The leader cannot change their own role");
+    const current = await this.memberRole(teamId, memberId);
+    if (!current) throw new NotFoundError("Member");
+    // Already there: nothing to do (a double click, or two people looking at the same screen).
+    if (current === role) return;
+    if (!canSetRole(actorRole, current, role)) throw new ForbiddenError();
+    const changed = await this.db
+      .update(teamMembers)
+      .set({ role })
+      .where(
+        and(
+          eq(teamMembers.teamId, teamId),
+          eq(teamMembers.userId, memberId),
+          eq(teamMembers.role, current),
+          this.actorHasRole(teamId, userId, "leader"),
+        ),
+      )
+      .returning({ userId: teamMembers.userId });
+    if (changed.length === 0) {
+      // Somebody changed it in between; accept it when it already is what was asked for.
+      if ((await this.memberRole(teamId, memberId)) === role) return;
+      throw new TeamConflictError("The roles changed, try again");
+    }
+  }
+
+  /**
+   * The leader hands over the leadership to a member or a sub-leader and becomes a plain member.
+   * One UPDATE flips both rows and only runs while the caller still leads and the target still is
+   * a non-leader, so the team always has exactly one leader, even with two requests in flight.
+   */
   async transferLeadership(teamId: string, newLeaderId: string): Promise<void> {
     const userId = this.actor();
-    await this.requireLeader(teamId);
+    const { role: actorRole } = await this.membership(teamId);
+    if (actorRole !== "leader") throw new ForbiddenError();
     if (newLeaderId === userId) throw new TeamConflictError("You are already the leader");
-    const [target] = await this.db
-      .select({ userId: teamMembers.userId })
-      .from(teamMembers)
-      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, newLeaderId)));
+    const target = await this.memberRole(teamId, newLeaderId);
     if (!target) throw new NotFoundError("Member");
-    await this.runBatch([
-      this.db
-        .update(teamMembers)
-        .set({ role: "leader" })
-        .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, newLeaderId))),
-      this.db
-        .update(teamMembers)
-        .set({ role: "member" })
-        .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId))),
-    ]);
+    if (!canTransferLeadership(actorRole, target)) throw new TeamConflictError("That person is already the leader");
+    const bothStillHold = sql`(select count(*) from team_members g where g.team_id = ${teamId} and ((g.user_id = ${userId} and g.role = 'leader') or (g.user_id = ${newLeaderId} and g.role = ${target}))) = 2`;
+    const changed = await this.db
+      .update(teamMembers)
+      .set({ role: sql`case when ${teamMembers.userId} = ${newLeaderId} then 'leader' else 'member' end` })
+      .where(and(eq(teamMembers.teamId, teamId), inArray(teamMembers.userId, [userId, newLeaderId]), bothStillHold))
+      .returning({ userId: teamMembers.userId });
+    if (changed.length !== 2) throw new TeamConflictError("The roles changed, try again");
+  }
+
+  private async memberRole(teamId: string, memberId: string): Promise<TeamRole | null> {
+    const [row] = await this.db
+      .select({ role: teamMembers.role })
+      .from(teamMembers)
+      .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, memberId)));
+    return row?.role ?? null;
+  }
+
+  /** Condition for a write: the acting user still holds `role` in the team when the statement runs. */
+  private actorHasRole(teamId: string, userId: string, role: TeamRole) {
+    return sql`exists (select 1 from team_members a where a.team_id = ${teamId} and a.user_id = ${userId} and a.role = ${role})`;
   }
 
   // -- invitations ----------------------------------------------------------
@@ -282,7 +353,6 @@ export class TeamsRepository {
       .select({
         userId: users.id,
         name: users.name,
-        email: users.email,
         invitedAt: teamInvitations.createdAt,
       })
       .from(teamInvitations)
@@ -293,13 +363,13 @@ export class TeamsRepository {
   }
 
   /**
-   * The leader invites an existing account by its exact email. Idempotent while an invitation is
+   * The leader or a sub-leader invites an existing account by its exact email. Idempotent while an invitation is
    * pending; someone who is already a member cannot be invited. Inviting again after a decline, a
    * cancellation or a departure reopens the invitation as pending.
    */
   async inviteMember(teamId: string, email: string): Promise<void> {
     const userId = this.actor();
-    await this.requireLeader(teamId);
+    await this.requireManager(teamId);
     const [target] = await this.db
       .select({ id: users.id })
       .from(users)
@@ -325,9 +395,9 @@ export class TeamsRepository {
       });
   }
 
-  /** The leader withdraws a pending invitation. */
+  /** The leader or a sub-leader withdraws a pending invitation. */
   async cancelInvitation(teamId: string, invitedUserId: string): Promise<void> {
-    await this.requireLeader(teamId);
+    await this.requireManager(teamId);
     await this.closeInvitation(teamId, invitedUserId, "cancelled");
   }
 
@@ -385,15 +455,17 @@ export class TeamsRepository {
   /** My pending invitations, newest first, for the top of the teams page. */
   async listMyInvitations(): Promise<MyInvitation[]> {
     const userId = this.actor();
+    const inviter = alias(users, "inviter");
     const rows = await this.db
       .select({
         teamId: teams.id,
         teamName: teams.name,
-        leaderName: sql<string>`coalesce((select u.name from team_members m join users u on u.id = m.user_id where m.team_id = teams.id and m.role = 'leader' limit 1), '')`,
+        inviterName: inviter.name,
         invitedAt: teamInvitations.createdAt,
       })
       .from(teamInvitations)
       .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
+      .innerJoin(inviter, eq(inviter.id, teamInvitations.invitedBy))
       .where(and(eq(teamInvitations.userId, userId), eq(teamInvitations.status, "pending")))
       .orderBy(desc(teamInvitations.createdAt), asc(teams.name), asc(teams.id));
     return rows.map((r) => ({ ...r, invitedAt: r.invitedAt.getTime() }));
@@ -412,17 +484,16 @@ export class TeamsRepository {
   // -- team sessions --------------------------------------------------------
 
   async createTeamSession(input: CreateTeamSessionInput): Promise<{ id: string }> {
-    await this.requireLeader(input.teamId);
-    await this.assertCategory(input.categoryId);
+    await this.requireManager(input.teamId);
     const id = randomUUID();
     await this.db
       .insert(teamSessions)
-      .values({ id, teamId: input.teamId, date: input.date, categoryId: input.categoryId, name: input.name ?? null });
+      .values({ id, teamId: input.teamId, date: input.date, name: input.name ?? null });
     return { id };
   }
 
   async deleteTeamSession(teamId: string, teamSessionId: string): Promise<void> {
-    await this.requireLeader(teamId);
+    await this.requireManager(teamId);
     const [row] = await this.db
       .select({ id: teamSessions.id })
       .from(teamSessions)
@@ -441,7 +512,6 @@ export class TeamsRepository {
       .select({
         id: teamSessions.id,
         date: teamSessions.date,
-        categoryId: teamSessions.categoryId,
         name: teamSessions.name,
         attendeeCount: sql<number>`(select count(*) from sessions s where s.team_session_id = team_sessions.id)`,
         attended: sql<number>`(select count(*) from sessions s where s.team_session_id = team_sessions.id and s.user_id = ${userId})`,
@@ -449,11 +519,7 @@ export class TeamsRepository {
       .from(teamSessions)
       .where(eq(teamSessions.teamId, teamId))
       .orderBy(desc(teamSessions.date), desc(teamSessions.createdAt), asc(teamSessions.id));
-    return rows.map((r) => ({
-      ...r,
-      categoryId: r.categoryId as CategoryId,
-      attended: r.attended > 0,
-    }));
+    return rows.map((r) => ({ ...r, attended: r.attended > 0 }));
   }
 
   /**
@@ -480,48 +546,49 @@ export class TeamsRepository {
         type: sessions.type,
         totalReps: sessions.totalReps,
         complete: sessions.complete,
-        tiebreakExerciseId: categories.tiebreakExerciseId,
         memberUserId: teamMembers.userId,
       })
       .from(sessions)
       // Left join: a member who left keeps their link, so they stay in the record as a former member.
       .leftJoin(teamMembers, and(eq(teamMembers.userId, sessions.userId), eq(teamMembers.teamId, teamId)))
       .innerJoin(users, eq(users.id, sessions.userId))
-      .innerJoin(categories, eq(categories.id, sessions.categoryId))
       .where(eq(sessions.teamSessionId, teamSessionId));
 
+    // One query for every attendee's stations (a mixed team session can be large).
     const resultsBySession = new Map<string, AttendeeResult[]>();
-    for (const row of rows) {
-      const results = await this.db
-        .select({ exerciseId: stationResults.exerciseId, name: stationResults.exerciseName, reps: stationResults.reps })
+    if (rows.length > 0) {
+      const stations = await this.db
+        .select({
+          sessionId: stationResults.sessionId,
+          exerciseId: stationResults.exerciseId,
+          name: stationResults.exerciseName,
+          reps: stationResults.reps,
+        })
         .from(stationResults)
-        .where(eq(stationResults.sessionId, row.sessionId))
-        .orderBy(asc(stationResults.position));
-      resultsBySession.set(row.sessionId, results);
+        .where(inArray(stationResults.sessionId, rows.map((row) => row.sessionId)))
+        .orderBy(asc(stationResults.sessionId), asc(stationResults.position));
+      for (const { sessionId, ...result } of stations) {
+        resultsBySession.set(sessionId, [...(resultsBySession.get(sessionId) ?? []), result]);
+      }
     }
-    const attendees: Attendee[] = rows.map((row) => {
-      const results = resultsBySession.get(row.sessionId) ?? [];
-      return {
-        userId: row.userId,
-        name: row.name,
-        sex: row.sex as Sex | null,
-        sessionId: row.sessionId,
-        date: row.date,
-        categoryId: row.categoryId as CategoryId,
-        type: row.type,
-        totalReps: row.totalReps,
-        complete: row.complete,
-        tiebreakReps: results.find((r) => r.exerciseId === row.tiebreakExerciseId)?.reps ?? 0,
-        results,
-        former: row.memberUserId === null,
-      };
-    });
-    const bySession = new Map(attendees.map((a) => [a.sessionId, a]));
-    const { ranked, unranked } = rankAttendees(attendees);
+    const attendees: Attendee[] = rows.map((row) => ({
+      userId: row.userId,
+      name: row.name,
+      sex: row.sex as Sex | null,
+      sessionId: row.sessionId,
+      date: row.date,
+      categoryId: row.categoryId as CategoryId,
+      type: row.type,
+      totalReps: row.totalReps,
+      complete: row.complete,
+      results: resultsBySession.get(row.sessionId) ?? [],
+      former: row.memberUserId === null,
+    }));
 
     const mine = await this.db
       .select({
         id: sessions.id,
+        categoryId: sessions.categoryId,
         type: sessions.type,
         totalReps: sessions.totalReps,
         complete: sessions.complete,
@@ -533,20 +600,19 @@ export class TeamsRepository {
         and(
           eq(sessions.userId, userId),
           eq(sessions.date, ts.date),
-          eq(sessions.categoryId, ts.categoryId),
           or(isNull(sessions.teamSessionId), eq(sessions.teamSessionId, teamSessionId)),
         ),
       )
       .orderBy(desc(sessions.createdAt), asc(sessions.id));
 
     return {
-      teamSession: { id: ts.id, teamId: ts.teamId, date: ts.date, categoryId: ts.categoryId as CategoryId, name: ts.name },
-      ranked: ranked.map((entry) => {
-        const attendee = bySession.get(entry.sessionId);
-        return { ...entry, results: attendee?.results ?? [], former: attendee?.former ?? false };
-      }),
-      unranked: unranked.map((entry) => bySession.get(entry.sessionId) as Attendee),
-      myCandidates: mine.map(({ teamSessionId: linkedTo, ...rest }) => ({ ...rest, linked: linkedTo === teamSessionId })),
+      teamSession: { id: ts.id, teamId: ts.teamId, date: ts.date, name: ts.name },
+      attendees,
+      myCandidates: mine.map(({ teamSessionId: linkedTo, categoryId, ...rest }) => ({
+        ...rest,
+        categoryId: categoryId as CategoryId,
+        linked: linkedTo === teamSessionId,
+      })),
     };
   }
 
@@ -554,12 +620,12 @@ export class TeamsRepository {
 
   /**
    * Links one of the caller's own sessions to a team session of a team they belong to, on the
-   * same date and category. A member has one session per team session: linking another replaces it.
+   * same date (any category). A member has one session per team session: linking another replaces it.
    */
   async linkSession(sessionId: string, teamSessionId: string): Promise<void> {
     const userId = this.actor();
     const [session] = await this.db
-      .select({ id: sessions.id, date: sessions.date, categoryId: sessions.categoryId })
+      .select({ id: sessions.id, date: sessions.date })
       .from(sessions)
       .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
     // Same answer for "missing" and "someone else's".
@@ -567,11 +633,8 @@ export class TeamsRepository {
     const [ts] = await this.db.select().from(teamSessions).where(eq(teamSessions.id, teamSessionId));
     if (!ts) throw new NotFoundError("Team session");
     await this.membership(ts.teamId);
-    if (!canLinkSession({ date: session.date, categoryId: session.categoryId as CategoryId }, {
-      date: ts.date,
-      categoryId: ts.categoryId as CategoryId,
-    })) {
-      throw new TeamConflictError("The session must match the team session date and category");
+    if (!canLinkSession(session, ts)) {
+      throw new TeamConflictError("The session must match the team session date");
     }
     await this.runBatch([
       this.db
@@ -624,7 +687,6 @@ export class TeamsRepository {
         teamSessionId: teamSessions.id,
         teamSessionName: teamSessions.name,
         date: teamSessions.date,
-        categoryId: teamSessions.categoryId,
         memberUserId: teamMembers.userId,
       })
       .from(sessions)
@@ -632,22 +694,18 @@ export class TeamsRepository {
       .innerJoin(teams, eq(teams.id, teamSessions.teamId))
       .leftJoin(teamMembers, and(eq(teamMembers.teamId, teams.id), eq(teamMembers.userId, userId)))
       .where(eq(sessions.userId, userId));
-    return rows.map(({ memberUserId, categoryId, ...row }) => ({
-      ...row,
-      categoryId: categoryId as CategoryId,
-      member: memberUserId !== null,
-    }));
+    return rows.map(({ memberUserId, ...row }) => ({ ...row, member: memberUserId !== null }));
   }
 
-  /** Team sessions of the caller's teams that a session on this date and category could join. */
-  async listLinkableTeamSessions(date: string, categoryId: CategoryId): Promise<LinkableTeamSession[]> {
+  /** Team sessions of the caller's teams that a session on this date could join. */
+  async listLinkableTeamSessions(date: string): Promise<LinkableTeamSession[]> {
     const userId = this.actor();
     return this.db
       .select({ id: teamSessions.id, teamId: teams.id, teamName: teams.name, name: teamSessions.name })
       .from(teamSessions)
       .innerJoin(teamMembers, and(eq(teamMembers.teamId, teamSessions.teamId), eq(teamMembers.userId, userId)))
       .innerJoin(teams, eq(teams.id, teamSessions.teamId))
-      .where(and(eq(teamSessions.date, date), eq(teamSessions.categoryId, categoryId)))
+      .where(eq(teamSessions.date, date))
       .orderBy(asc(teams.name), asc(teamSessions.id));
   }
 
@@ -657,8 +715,8 @@ export class TeamsRepository {
    * Candidates for the overall ranking: the complete sessions of current members that are linked to
    * one of THIS team's team sessions, reduced to the best one per category and type (see
    * `reduceToGroupBests`). Unlinked personal sessions never count, so a member without a linked
-   * session does not appear; the type filter separates competitions from training. The tie-break
-   * reps come from the category's current tie-break exercise.
+   * session does not appear; the type filter separates competitions from training. Only the reps
+   * decide the position.
    */
   async getRankingCandidates(teamId: string): Promise<TeamRankingData> {
     await this.membership(teamId);
@@ -673,26 +731,15 @@ export class TeamsRepository {
         type: sessions.type,
         totalReps: sessions.totalReps,
         complete: sessions.complete,
-        tiebreakReps: stationResults.reps,
       })
       .from(sessions)
       .innerJoin(teamSessions, and(eq(teamSessions.id, sessions.teamSessionId), eq(teamSessions.teamId, teamId)))
       .innerJoin(teamMembers, and(eq(teamMembers.userId, sessions.userId), eq(teamMembers.teamId, teamId)))
       .innerJoin(users, eq(users.id, sessions.userId))
-      .innerJoin(categories, eq(categories.id, sessions.categoryId))
-      .leftJoin(
-        stationResults,
-        and(eq(stationResults.sessionId, sessions.id), eq(stationResults.exerciseId, categories.tiebreakExerciseId)),
-      )
       .where(eq(sessions.complete, true));
     return {
       candidates: reduceToGroupBests(
-        rows.map((r) => ({
-          ...r,
-          sex: r.sex as Sex | null,
-          categoryId: r.categoryId as CategoryId,
-          tiebreakReps: r.tiebreakReps ?? 0,
-        })),
+        rows.map((r) => ({ ...r, sex: r.sex as Sex | null, categoryId: r.categoryId as CategoryId })),
       ),
     };
   }

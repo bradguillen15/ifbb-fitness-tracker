@@ -75,7 +75,7 @@ export function SessionForm({
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const notesRef = useRef<HTMLTextAreaElement>(null);
 
-  const teamOptions = useLinkableTeamSessions(teamLinking && mode === "create", date, categoryId);
+  const teamOptions = useLinkableTeamSessions(teamLinking && mode === "create", date);
   // A pick that no longer matches the date or category falls back to "do not link".
   const teamSessionId = teamOptions.some((o) => o.id === pickedTeamSession) ? pickedTeamSession : "";
 

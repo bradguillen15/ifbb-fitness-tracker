@@ -7,6 +7,7 @@ import {
   invitationRefSchema,
   linkSessionSchema,
   linkableQuerySchema,
+  setMemberRoleSchema,
   teamIdSchema,
   teamMemberSchema,
   teamSessionRefSchema,
@@ -64,6 +65,13 @@ export async function removeMemberAction(input: unknown) {
   });
 }
 
+export async function setMemberRoleAction(input: unknown) {
+  return run(async (repository) => {
+    const { teamId, userId, role } = setMemberRoleSchema.parse(input);
+    return repository.setMemberRole(teamId, userId, role);
+  });
+}
+
 export async function transferLeadershipAction(input: unknown) {
   return run(async (repository) => {
     const { teamId, userId } = teamMemberSchema.parse(input);
@@ -99,8 +107,8 @@ export async function unlinkSessionAction(input: unknown) {
 
 export async function listLinkableTeamSessionsAction(input: unknown): Promise<TeamResult<LinkableTeamSession[]>> {
   return run(async (repository) => {
-    const { date, categoryId } = linkableQuerySchema.parse(input);
-    return repository.listLinkableTeamSessions(date, categoryId);
+    const { date } = linkableQuerySchema.parse(input);
+    return repository.listLinkableTeamSessions(date);
   });
 }
 

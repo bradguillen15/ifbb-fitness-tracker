@@ -8,7 +8,10 @@ import { cancelInvitationAction, inviteMemberAction } from "@/server/actions/tea
 import type { TeamDetail } from "@/server/data/teamsRepository";
 import { usePerform } from "./usePerform";
 
-/** Leader only: invite someone by the exact email of their account, and see or cancel pending invitations. */
+/**
+ * Leader and sub-leaders: invite someone by the exact email of their account, and see or cancel
+ * pending invitations (name and date; the email typed here is never shown back).
+ */
 export function InviteCard({ team }: { team: TeamDetail }) {
   const { t, locale } = useI18n();
   const { perform, busy } = usePerform();
@@ -70,7 +73,7 @@ export function InviteCard({ team }: { team: TeamDetail }) {
                 <div className="min-w-0 flex-1 py-1">
                   <p className="m-0 truncate text-[14px] font-semibold">{invitation.name}</p>
                   <p className="m-0 truncate text-[12px] text-muted">
-                    {invitation.email} · {formatDate(new Date(invitation.invitedAt).toISOString().slice(0, 10), locale)}
+                    {formatDate(new Date(invitation.invitedAt).toISOString().slice(0, 10), locale)}
                   </p>
                 </div>
                 <button
