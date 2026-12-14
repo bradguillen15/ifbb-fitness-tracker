@@ -330,6 +330,8 @@ export const en: Dictionary = {
     empty: "You are not in any team yet.",
     open: "Open",
     back: "Teams",
+    tabsLabel: "Team sections",
+    tabs: { members: "Members", ranking: "Ranking", sessions: "Sessions" },
     members: (n: number) => `${n} ${n === 1 ? "member" : "members"}`,
     roles: { leader: "Leader", subleader: "Sub-leader", member: "Member" },
     you: " (you)",

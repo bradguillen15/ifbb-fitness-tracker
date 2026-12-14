@@ -32,7 +32,7 @@ export function LeaveButton({ team }: { team: TeamDetail }) {
         type="button"
         disabled={busy || outcome === "transfer_first"}
         onClick={() => setOpen(true)}
-        className="pressable hover-border h-12 rounded-xl border border-border font-semibold text-negative disabled:opacity-40"
+        className="pressable hover-border h-12 w-full rounded-xl border border-border px-5 font-semibold text-negative select-none touch-manipulation disabled:opacity-40"
       >
         {t.teams.leave}
       </button>

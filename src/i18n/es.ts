@@ -335,6 +335,8 @@ export const es = {
     empty: "Aún no perteneces a ningún equipo.",
     open: "Abrir",
     back: "Equipos",
+    tabsLabel: "Secciones del equipo",
+    tabs: { members: "Miembros", ranking: "Ranking", sessions: "Sesiones" },
     members: (n: number) => `${n} ${n === 1 ? "miembro" : "miembros"}`,
     roles: { leader: "Líder", subleader: "Sublíder", member: "Miembro" },
     you: " (tú)",
