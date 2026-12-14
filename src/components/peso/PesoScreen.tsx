@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { LineChart } from "@/components/charts/LineChart";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { DateField } from "@/components/ui/DateField";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { NarrowPage } from "@/components/ui/NarrowPage";
 import {
@@ -157,18 +158,7 @@ function AddForm({ onAdd }: { onAdd: (entry: BodyWeightEntry) => Promise<void> }
             className={`${fieldClass} tnum`}
           />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="peso-fecha" className="text-[12px] text-muted">
-            {t.peso.date}
-          </label>
-          <input
-            id="peso-fecha"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={`${fieldClass} px-2`}
-          />
-        </div>
+        <DateField id="peso-fecha" label={t.peso.date} value={date} onChange={setDate} className="px-2" />
         <button type="submit" className="pressable hover-accent h-11 rounded-[10px] bg-accent px-4 font-bold text-bg">
           {t.peso.add}
         </button>
@@ -213,12 +203,12 @@ function WeightRow({
     return (
       <li className="flex flex-col gap-2 border-b py-2" style={rowStyle}>
         <div className="grid grid-cols-2 gap-2">
-          <input
-            aria-label={t.peso.dateOf(label)}
-            type="date"
+          <DateField
+            id={`peso-fecha-${entry.date}`}
+            ariaLabel={t.peso.dateOf(label)}
             value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={`${fieldClass} px-2`}
+            onChange={setDate}
+            className="px-2"
           />
           <input
             aria-label={t.peso.kgOf(label)}

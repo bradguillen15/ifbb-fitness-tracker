@@ -35,8 +35,8 @@ export function InviteCard({ team }: { team: TeamDetail }) {
 
   return (
     <section aria-label={t.teams.inviteTitle} className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
-      <h2 className="font-display m-0 text-[18px] font-bold">{t.teams.inviteTitle}</h2>
-      <p className="m-0 text-[13px] text-muted">{t.teams.inviteIntro}</p>
+      <h2 className="font-display m-0 text-[18px] font-bold tracking-[-0.02em]">{t.teams.inviteTitle}</h2>
+      <p className="m-0 max-w-[65ch] text-[13px] text-muted">{t.teams.inviteIntro}</p>
       <form onSubmit={submit} noValidate className="flex flex-col gap-3">
         <TextField
           id="equipo-invitar-correo"

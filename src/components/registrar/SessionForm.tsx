@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { DateField } from "@/components/ui/DateField";
 import { exerciseWeight, formatWeight, getCategory } from "@/domain/catalog";
 import { MAX_REPS } from "@/domain/limits";
 import { useLinkableTeamSessions } from "@/hooks/useLinkableTeamSessions";
@@ -149,19 +150,7 @@ export function SessionForm({
       {/* Phones: a plain stack. Desktop: left column (details) beside the stations. */}
       <div className="contents lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-4">
       <div className="grid grid-cols-2 gap-2.5">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="fecha-r" className="text-[12px] text-muted">
-            {t.registrar.date}
-          </label>
-          <input
-            id="fecha-r"
-            type="date"
-            required
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={fieldClass}
-          />
-        </div>
+        <DateField id="fecha-r" label={t.registrar.date} value={date} onChange={setDate} className="bg-surface" />
         <div className="flex flex-col gap-1.5">
           <label htmlFor="tipo-r" className="text-[12px] text-muted">
             {t.registrar.type}

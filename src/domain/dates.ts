@@ -50,3 +50,71 @@ export function isISODate(value: string): boolean {
     date.getUTCDate() === d
   );
 }
+
+export interface ISODateParts {
+  year: number;
+  month: number;
+  day: number;
+}
+
+export interface MonthCell {
+  iso: string;
+  inMonth: boolean;
+}
+
+/** Parts of a real YYYY-MM-DD date, or null when the string is not one. */
+export function parseISODate(iso: string): ISODateParts | null {
+  if (!isISODate(iso)) return null;
+  const [year, month, day] = iso.split("-").map(Number);
+  return { year, month, day };
+}
+
+export function formatISODate(parts: ISODateParts): string {
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+}
+
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** Moves `delta` months. Month is 1–12; December + 1 lands in January of the next year. */
+export function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
+  const date = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 };
+}
+
+/** Moves a calendar date by whole days. An invalid `iso` is returned unchanged. */
+export function shiftISODate(iso: string, days: number): string {
+  const parts = parseISODate(iso);
+  if (!parts) return iso;
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + days));
+  return formatISODate({
+    year: date.getUTCFullYear(),
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
+  });
+}
+
+/**
+ * Monday-first cells covering `month` (1–12), including the leading and trailing days needed to
+ * complete each week. Both app locales (es-ES, en-GB) start the week on Monday.
+ */
+export function monthGrid(year: number, month: number): MonthCell[] {
+  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const leading = (firstWeekday + 6) % 7;
+  const count = Math.ceil((leading + daysInMonth(year, month)) / 7) * 7;
+  const start = new Date(Date.UTC(year, month - 1, 1 - leading));
+  const cells: MonthCell[] = [];
+  for (let i = 0; i < count; i++) {
+    const date = new Date(start.getTime() + i * 86_400_000);
+    cells.push({
+      iso: formatISODate({
+        year: date.getUTCFullYear(),
+        month: date.getUTCMonth() + 1,
+        day: date.getUTCDate(),
+      }),
+      inMonth: date.getUTCMonth() === month - 1,
+    });
+  }
+  return cells;
+}

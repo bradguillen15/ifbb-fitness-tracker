@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysBetween, formatDate, formatNumber, isISODate, todayISO } from "./dates";
+import { daysBetween, formatDate, formatNumber, isISODate, monthGrid, shiftISODate, shiftMonth, todayISO } from "./dates";
 
 describe("formatDate", () => {
   it("formats in Spanish", () => {
@@ -30,5 +30,26 @@ describe("date helpers", () => {
     expect(isISODate("2026-02-28")).toBe(true);
     expect(daysBetween("2026-04-01", "2026-04-10")).toBe(9);
     expect(todayISO(new Date(2026, 3, 10))).toBe("2026-04-10");
+  });
+});
+
+describe("month grid", () => {
+  it("starts each week on Monday and covers April 2026", () => {
+    const cells = monthGrid(2026, 4);
+    expect(cells).toHaveLength(35);
+    expect(cells[0]).toEqual({ iso: "2026-03-30", inMonth: false });
+    expect(cells[2]).toEqual({ iso: "2026-04-01", inMonth: true });
+    expect(cells[31]).toEqual({ iso: "2026-04-30", inMonth: true });
+    expect(cells.at(-1)).toEqual({ iso: "2026-05-03", inMonth: false });
+    const [y, m, d] = cells[0].iso.split("-").map(Number);
+    expect(new Date(Date.UTC(y, m - 1, d)).getUTCDay()).toBe(1);
+  });
+
+  it("shifts days and months across year boundaries", () => {
+    expect(shiftISODate("2026-12-31", 1)).toBe("2027-01-01");
+    expect(shiftISODate("2026-03-01", -1)).toBe("2026-02-28");
+    expect(shiftISODate("not-a-date", 1)).toBe("not-a-date");
+    expect(shiftMonth(2026, 12, 1)).toEqual({ year: 2027, month: 1 });
+    expect(shiftMonth(2026, 1, -1)).toEqual({ year: 2025, month: 12 });
   });
 });

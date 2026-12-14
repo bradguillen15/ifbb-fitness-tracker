@@ -19,6 +19,9 @@
   --positive: #6fd39a;
   --negative: #f08a7e;
   --divider-soft: #22262d;
+  /* Stronger than the built-in keywords: UI should start fast, then settle. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -87,6 +90,13 @@ body {
   a {
     color: var(--accent);
   }
+
+  /* Border only: a color change, so `ease` — not `all`, and not a movement curve. */
+  input,
+  textarea,
+  select {
+    transition: border-color 150ms ease;
+  }
 }
 
 /* Numbers align in columns and do not jitter (design review #6) */
@@ -98,9 +108,9 @@ body {
   font-family: var(--font-space-grotesk), system-ui, sans-serif;
 }
 
-/* Pressable feedback (design review #2) */
+/* Pressable feedback (design review #2). 160ms, custom ease-out: the press is felt immediately. */
 .pressable {
-  transition: transform 160ms ease-out;
+  transition: transform 160ms var(--ease-out);
 }
 .pressable:active:not(:disabled) {
   transform: scale(0.97);
@@ -123,6 +133,12 @@ body {
   .hover-accent:hover:not(:disabled) {
     background: var(--accent-hover);
   }
+  .hover-menu:hover:not(:disabled) {
+    background: var(--surface);
+  }
+  .hover-text:hover {
+    color: var(--text);
+  }
 }
 
 :focus-visible {
@@ -142,11 +158,12 @@ body {
 .drawer-backdrop {
   background: rgba(0, 0, 0, 0.6);
   opacity: 0;
-  transition: opacity 180ms ease-out;
+  transition: opacity 180ms var(--ease-out);
 }
 .drawer-panel {
   transform: translateX(-100%);
-  transition: transform 180ms cubic-bezier(0.4, 0, 1, 1);
+  /* Exit starts fast. The previous curve was ease-in, which delays the first frames. */
+  transition: transform 180ms var(--ease-out);
 }
 .drawer-root[data-open="true"] .drawer-backdrop {
   opacity: 1;
@@ -157,14 +174,29 @@ body {
   transition: transform 240ms var(--ease-drawer);
 }
 
+/* Calendar popover: grows from the field, exit is instant (the date is chosen). */
+.calendar-pop {
+  transform-origin: var(--calendar-origin, top left);
+  opacity: 1;
+  transform: scale(1);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.18);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
 /* Chart tooltip (design review #4, #12) */
 .chart-tip {
   transform-origin: bottom center;
   opacity: 0;
   transform: translateX(-50%) scale(0.97);
   transition:
-    opacity 125ms ease-out,
-    transform 125ms ease-out;
+    opacity 125ms var(--ease-out),
+    transform 125ms var(--ease-out);
 }
 .chart-tip[data-visible="true"] {
   opacity: 1;
@@ -174,17 +206,104 @@ body {
   transition: none;
 }
 
-/* Accordion content (design review #11) */
-@keyframes fade-in {
-  from {
+/* Member menu: rises from its trigger. No scale — the items must stay 44px while entering.
+   Exit is an unmount, so it is instant (faster than the 160ms enter). */
+.menu-pop {
+  transform-origin: top right;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+  @starting-style {
     opacity: 0;
-  }
-  to {
-    opacity: 1;
+    transform: translateY(4px);
   }
 }
+
+/* Confirm dialog. Centered origin (it is not anchored to a trigger).
+   Exit is shorter than enter. */
+dialog.app-dialog {
+  transform-origin: center;
+  opacity: 0;
+  transform: scale(0.96);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    overlay 160ms var(--ease-out) allow-discrete,
+    display 160ms allow-discrete;
+}
+dialog.app-dialog[open] {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 220ms var(--ease-out),
+    overlay 220ms var(--ease-out) allow-discrete,
+    display 220ms allow-discrete;
+}
+@starting-style {
+  dialog.app-dialog[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+dialog.app-dialog::backdrop {
+  background: transparent;
+  transition:
+    background-color 160ms var(--ease-out),
+    overlay 160ms var(--ease-out) allow-discrete,
+    display 160ms allow-discrete;
+}
+dialog.app-dialog[open]::backdrop {
+  background: rgb(0 0 0 / 0.6);
+  transition:
+    background-color 220ms var(--ease-out),
+    overlay 220ms var(--ease-out) allow-discrete,
+    display 220ms allow-discrete;
+}
+@starting-style {
+  dialog.app-dialog[open]::backdrop {
+    background: transparent;
+  }
+}
+
+/* Rare banner (iOS install hint): a short rise, not a full slide. */
+.banner-in {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Session rows are opened often: opacity only, and a transition so it can retarget. */
 .fade-in {
-  animation: fade-in 150ms ease-out;
+  opacity: 1;
+  transition: opacity 120ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* Fast spinner: the same wait feels shorter when the ring turns quickly. */
+.spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 999px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: spin 0.6s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -195,11 +314,11 @@ body {
   }
   .drawer-panel {
     opacity: 0;
-    transition: opacity 180ms ease-out;
+    transition: opacity 180ms var(--ease-out);
   }
   .drawer-root[data-open="true"] .drawer-panel {
     opacity: 1;
-    transition: opacity 240ms ease-out;
+    transition: opacity 240ms var(--ease-out);
   }
   .chart-tip,
   .chart-tip[data-visible="true"] {
@@ -207,6 +326,43 @@ body {
   }
   .pressable:active:not(:disabled) {
     transform: none;
+  }
+  .calendar-pop,
+  .menu-pop,
+  .banner-in,
+  dialog.app-dialog,
+  dialog.app-dialog[open] {
+    transform: none;
+  }
+  .calendar-pop {
+    transition: opacity 160ms var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  .menu-pop {
+    transition: opacity 160ms var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  .banner-in {
+    transition: opacity 200ms var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  @starting-style {
+    dialog.app-dialog[open] {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  .spinner {
+    display: none;
   }
 }
 
