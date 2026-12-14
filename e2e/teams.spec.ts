@@ -207,7 +207,8 @@ test.describe("teams", () => {
       await expect(menu.getByRole("menuitem")).toHaveText(["Hacer sublíder", "Hacer líder", "Quitar del equipo"]);
       for (const element of [row.getByRole("button"), ...(await menu.getByRole("menuitem").all())]) {
         const box = await element.boundingBox();
-        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+        // Layout can report 44px as 43.999. Round so a subpixel does not fail a 44px target.
+        expect(Math.round(box?.height ?? 0)).toBeGreaterThanOrEqual(44);
         expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
