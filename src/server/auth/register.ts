@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db/client";
 import { users } from "@/db/schema";
+import { DEFAULT_COUNTRY_CODE } from "@/domain/country";
 import type { RateLimiter } from "@/server/security/rateLimit";
 import { REGISTER_IP_RULE } from "@/server/security/rules";
 import { hashPassword, passwordSchema } from "./password";
@@ -60,6 +61,7 @@ export async function registerUser(db: Db, input: unknown, bcryptRounds: number)
       email: data.email,
       passwordHash: await hashPassword(data.password, bcryptRounds),
       role: "competitor",
+      countryCode: DEFAULT_COUNTRY_CODE,
     });
   } catch (error) {
     // Two registrations racing past the check above hit the unique index: re-check

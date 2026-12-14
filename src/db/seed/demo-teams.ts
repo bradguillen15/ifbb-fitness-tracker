@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { DEFAULT_COUNTRY_CODE } from "@/domain/country";
 import type { Db } from "../client";
 import { teamInvitations, teamMembers, teamSessions, teams, users, sessions } from "../schema";
 import { DEMO_USERS, SESSION_SPLIT, splitReps, type DemoUser } from "./demo-data";
@@ -27,7 +28,12 @@ function repsOf(attendance: DemoAttendance): (number | null)[] {
  * it afterwards.
  */
 async function createDemoTeam(db: Db, team: DemoTeam, accounts: Map<string, DemoUser>) {
-  await db.insert(teams).values({ id: team.id, name: team.name, createdAt: new Date(DEMO_TEAM_EPOCH_MS) });
+  await db.insert(teams).values({
+    id: team.id,
+    name: team.name,
+    countryCode: DEFAULT_COUNTRY_CODE,
+    createdAt: new Date(DEMO_TEAM_EPOCH_MS),
+  });
   for (const [index, member] of team.members.entries()) {
     await db.insert(teamMembers).values({
       teamId: team.id,

@@ -8,14 +8,26 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { DEFAULT_COUNTRY_CODE } from "@/domain/country";
 
 const createdAt = () =>
   integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(unixepoch() * 1000)`);
 
+/**
+ * Federations the app can serve. Today only Costa Rica exists. The challenge catalog
+ * (categories and exercises) stays shared: sessions already snapshot the station name and weight,
+ * so a new country does not rewrite history.
+ */
+export const countries = sqliteTable("countries", {
+  /** ISO 3166-1 alpha-2. */
+  code: text("code").primaryKey(),
+  name: text("name").notNull(),
+});
+
 export const categories = sqliteTable("categories", {
-  /** Stable slug: bronce | plata | oro. */
+  /** Stable slug: bronce | plata | oro. Shared by every country. */
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   /**
@@ -47,31 +59,49 @@ export const exercises = sqliteTable(
   (t) => [uniqueIndex("exercises_category_order_idx").on(t.categoryId, t.sortOrder)],
 );
 
-export const users = sqliteTable("users", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  email: text("email").notNull().unique(),
-  /** Null for accounts created through Google: they cannot sign in with a password. */
-  passwordHash: text("password_hash"),
-  /** Bumped when credentials are invalidated (e.g. password removed by a Google link): older JWTs stop working. */
-  authVersion: integer("auth_version").notNull().default(0),
-  role: text("role", { enum: ["competitor", "admin"] })
-    .notNull()
-    .default("competitor"),
-  /** Null until the user completes the profile setup (first session). */
-  sex: text("sex", { enum: ["male", "female"] }),
-  mainCategory: text("main_category").references(() => categories.id),
-  /** ISO date, optional and private by default. */
-  birthDate: text("birth_date"),
-  heightCm: real("height_cm"),
-  createdAt: createdAt(),
-});
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    email: text("email").notNull().unique(),
+    /** Null for accounts created through Google: they cannot sign in with a password. */
+    passwordHash: text("password_hash"),
+    /** Bumped when credentials are invalidated (e.g. password removed by a Google link): older JWTs stop working. */
+    authVersion: integer("auth_version").notNull().default(0),
+    role: text("role", { enum: ["competitor", "admin"] })
+      .notNull()
+      .default("competitor"),
+    /** Null until the user completes the profile setup (first session). */
+    sex: text("sex", { enum: ["male", "female"] }),
+    mainCategory: text("main_category").references(() => categories.id),
+    /** ISO date, optional and private by default. */
+    birthDate: text("birth_date"),
+    heightCm: real("height_cm"),
+    /** Federation this account belongs to. Defaults to Costa Rica. */
+    countryCode: text("country_code")
+      .notNull()
+      .default(DEFAULT_COUNTRY_CODE)
+      .references(() => countries.code),
+    createdAt: createdAt(),
+  },
+  (t) => [index("users_country_idx").on(t.countryCode)],
+);
 
-export const teams = sqliteTable("teams", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  createdAt: createdAt(),
-});
+export const teams = sqliteTable(
+  "teams",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    /** Federation this team belongs to. Defaults to Costa Rica. */
+    countryCode: text("country_code")
+      .notNull()
+      .default(DEFAULT_COUNTRY_CODE)
+      .references(() => countries.code),
+    createdAt: createdAt(),
+  },
+  (t) => [index("teams_country_idx").on(t.countryCode)],
+);
 
 export const teamMembers = sqliteTable(
   "team_members",

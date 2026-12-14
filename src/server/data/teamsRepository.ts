@@ -13,6 +13,7 @@ import {
   users,
 } from "@/db/schema";
 import type { CreateTeamInput, CreateTeamSessionInput } from "@/data/teamSchema";
+import { DEFAULT_COUNTRY_CODE } from "@/domain/country";
 import { MAX_TEAM_MEMBERS } from "@/domain/limits";
 import {
   ASSIGNABLE_ROLES,
@@ -200,7 +201,7 @@ export class TeamsRepository {
     const userId = this.actor();
     const id = randomUUID();
     await this.db.batch([
-      this.db.insert(teams).values({ id, name: input.name }),
+      this.db.insert(teams).values({ id, name: input.name, countryCode: DEFAULT_COUNTRY_CODE }),
       this.db.insert(teamMembers).values({ teamId: id, userId, role: "leader" }),
     ]);
     return { id };
