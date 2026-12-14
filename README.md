@@ -1,8 +1,17 @@
 # Fitness Challenge Tracker
 
-App web móvil para registrar sesiones del circuito IFBB Fitness Challenge (Bronce, Plata, Oro) y ver el progreso. Funciona sin cuenta (datos en el navegador) o con cuenta (datos en base de datos).
+App web móvil para registrar sesiones del circuito IFBB Fitness Challenge (Bronce, Plata, Oro) y ver el progreso. Funciona sin cuenta (datos en el navegador) o con cuenta (datos en base de datos). Usuarios y equipos quedan en Costa Rica (`CR`).
 
 Stack: Next.js 16, Auth.js v5 (credenciales), Drizzle ORM + libsql (SQLite local o Turso), Vitest y Playwright.
+
+## Mapa
+
+GitHub no ejecuta HTML. Estos enlaces abren el diagrama ya dibujado:
+
+- [Arquitectura](https://htmlpreview.github.io/?https://github.com/bradguillen15/ifbb-fitness-tracker/blob/main/.archify/architecture-app-20261214-095833/arquitectura.html) — de la pantalla a libSQL, y el invitado en `localStorage`.
+- [Flujo de uso](https://htmlpreview.github.io/?https://github.com/bradguillen15/ifbb-fitness-tracker/blob/main/.archify/workflow-flujo-20261214-095833/flujo.html) — cada atleta registra su sesión y, si ese día hay equipo, elige «Lo hice con».
+
+En el repositorio: [arquitectura.html](.archify/architecture-app-20261214-095833/arquitectura.html) y [flujo.html](.archify/workflow-flujo-20261214-095833/flujo.html).
 
 ## Desarrollo local
 
@@ -43,9 +52,11 @@ Qué probar con cada cuenta (en **Equipos**):
 
 - **Líder** (`atleta@demo.local` en Equipo Demo): nombrar y quitar sublíderes, ceder el liderazgo, quitar a cualquiera, invitar, cancelar invitaciones y crear o borrar sesiones de equipo.
 - **Sublíder** (`sublider@demo.local`): invita, cancela invitaciones, crea y borra sesiones de equipo y solo puede quitar a miembros; no ve los botones de líder, sublíder ni ceder el liderazgo.
-- **Miembro** (`miembro@demo.local`): solo ve miembros, sesiones y rankings; no gestiona nada y puede salir del equipo.
+- **Miembro** (`miembro@demo.local`): solo ve miembros, sesiones y el ranking del día; no gestiona nada y puede salir del equipo.
 - **Invitado** (`invitado@demo.local`): acepta o rechaza la invitación; ve "Te invitó Sofía Sublíder", quien la envió de verdad.
 - **Mismo usuario, dos roles**: `atleta@demo.local` es líder del Equipo Demo y miembro del Equipo de Atleta Dos; `atleta2@demo.local`, al revés.
+
+Al abrir un equipo se ven primero las sesiones. El ranking es el de ese día y solo incluye a quien vinculó su sesión; no hay un ranking global del equipo. Cada miembro carga el entrenamiento en Registrar y elige el equipo en «Lo hice con».
 
 El Equipo Demo tiene tres sesiones de equipo (noviembre y diciembre de 2026, una sin nombre) con personas de ambos sexos y de las tres categorías en la misma fecha, un empate en repeticiones (comparten lugar), una sesión incompleta (sin lugar en el ranking) y una persona que ya salió del equipo. Prueba los filtros de categoría y sexo en el ranking del día.
 
