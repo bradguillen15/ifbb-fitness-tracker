@@ -59,7 +59,7 @@ export function IosInstallHint() {
   return (
     <div
       role="status"
-      className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-[480px] items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-[13px] text-text shadow-lg"
+      className="banner-in fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-[480px] items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2.5 text-[13px] text-text shadow-lg"
     >
       <span className="flex-1">{t.install.iosHint}</span>
       <button

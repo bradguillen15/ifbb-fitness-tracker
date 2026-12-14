@@ -42,7 +42,7 @@ export function ConfirmDialog({
         onCancel();
       }}
       aria-labelledby={titleId}
-      className="m-auto w-[calc(100%-40px)] max-w-[360px] rounded-2xl border border-border bg-surface p-5 text-text backdrop:bg-black/60"
+      className="app-dialog m-auto w-[calc(100%-40px)] max-w-[360px] rounded-2xl border border-border bg-surface p-5 text-text"
     >
       <h2 id={titleId} className="font-display m-0 text-[18px] font-bold">
         {title}

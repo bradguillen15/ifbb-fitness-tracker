@@ -25,8 +25,8 @@ export function RankingCard({ candidates }: { candidates: RankCandidate[] }) {
 
   return (
     <section aria-label={t.teams.rankingTitle} className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
-      <h2 className="font-display m-0 text-[18px] font-bold">{t.teams.rankingTitle}</h2>
-      <p className="m-0 text-[12px] text-muted">{t.teams.rankingIntro}</p>
+      <h2 className="font-display m-0 text-[18px] font-bold tracking-[-0.02em]">{t.teams.rankingTitle}</h2>
+      <p className="m-0 max-w-[65ch] text-[12px] text-muted">{t.teams.rankingIntro}</p>
       <div role="group" aria-label={t.teams.rankingFilters} className="flex flex-col gap-3">
         <CategorySexFilters filters={filters} onChange={setFilters} />
         <OptionToggle

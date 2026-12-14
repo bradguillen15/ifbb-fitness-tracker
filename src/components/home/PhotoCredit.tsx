@@ -6,7 +6,7 @@ import { useI18n } from "@/hooks/useLocale";
 /** Visible attribution for an Unsplash photo: "Photo: <author> / Unsplash", both linked. */
 export function PhotoCredit({ image, className = "" }: { image: HomeImage; className?: string }) {
   const { t } = useI18n();
-  const link = "text-muted underline underline-offset-2 hover:text-text";
+  const link = "hover-text text-muted underline underline-offset-2";
   return (
     <p className={`m-0 text-[11px] text-muted ${className}`}>
       {t.home.photoBy}{" "}

@@ -64,7 +64,7 @@ export function HistorialScreen() {
         <div className="flex-1" />
         <Link
           href="/registrar"
-          className="pressable flex h-14 items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg no-underline"
+          className="pressable hover-accent flex h-14 items-center justify-center rounded-2xl bg-accent text-[16px] font-bold text-bg no-underline"
         >
           {t.home.registerCta}
         </Link>

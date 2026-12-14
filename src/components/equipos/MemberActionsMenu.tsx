@@ -84,7 +84,7 @@ export function MemberActionsMenu({ label, items, disabled }: { label: string; i
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className="absolute top-full right-0 z-20 mt-1 flex min-w-[190px] flex-col rounded-xl border border-border bg-surface-menu p-1 shadow-lg"
+          className="menu-pop absolute top-full right-0 z-20 mt-1 flex min-w-[190px] flex-col rounded-xl border border-border bg-surface-menu p-1 shadow-lg"
         >
           {items.map((item, index) => (
             <button
@@ -99,7 +99,7 @@ export function MemberActionsMenu({ label, items, disabled }: { label: string; i
                 setOpen(false);
                 item.onSelect();
               }}
-              className={`pressable flex min-h-11 items-center rounded-lg px-3 text-left text-[14px] hover:bg-surface focus-visible:bg-surface ${
+              className={`pressable hover-menu flex min-h-11 items-center rounded-lg px-3 text-left text-[14px] focus-visible:bg-surface ${
                 item.danger ? "text-negative" : "text-text"
               }`}
             >
