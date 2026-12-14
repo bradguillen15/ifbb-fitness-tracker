@@ -27,8 +27,9 @@ async function createTeam(page: Page, name: string): Promise<string> {
   return page.url().split("/").pop() as string;
 }
 
-/** The leader invites an account by email from the team page. */
+/** The leader invites an account by email from the team page. The form lives on the members tab. */
 async function invite(page: Page, email: string) {
+  await openTeamTab(page, "Miembros");
   await page.getByLabel("Correo de la persona").fill(email);
   await page.getByRole("button", { name: "Invitar", exact: true }).click();
 }

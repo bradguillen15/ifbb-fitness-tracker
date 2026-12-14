@@ -37,8 +37,8 @@ const inputClass =
 
 /**
  * Date field with the app's own calendar. The stored value stays YYYY-MM-DD, the same string the
- * native picker used to submit. While the field is focused it shows that string so it can be typed;
- * otherwise it shows the locale date ("10 abr 2026").
+ * native picker used to submit. The input itself always holds that string, so typing and filling it
+ * replace a stable value. When it is blurred, a locale date ("10 abr 2026") is drawn on top.
  */
 export function DateField({ id, label, ariaLabel, value, onChange, error, className }: DateFieldProps) {
   const { t, locale } = useI18n();
@@ -61,7 +61,10 @@ export function DateField({ id, label, ariaLabel, value, onChange, error, classN
     return () => cancelAnimationFrame(frame);
   }, [open, cursor, view]);
 
-  const display = focused ? draft : value && isISODate(value) ? formatDate(value, locale) : "";
+  // The input value stays YYYY-MM-DD (or the in-progress draft). Swapping in the locale date on blur
+  // would clear a selection made on focus, so a fill would insert into the old text instead of replacing it.
+  const display = focused ? draft : value;
+  const pretty = !focused && isISODate(value) ? formatDate(value, locale) : "";
   const describedBy = error ? `${id}-error` : undefined;
 
   const close = (focusInput: boolean) => {
@@ -154,8 +157,13 @@ export function DateField({ id, label, ariaLabel, value, onChange, error, classN
               setOpen(false);
             }
           }}
-          className={`${inputClass} ${error ? "border-negative" : "border-border"} ${className ?? ""}`}
+          className={`${inputClass} ${pretty ? "text-transparent" : ""} ${error ? "border-negative" : "border-border"} ${className ?? ""}`}
         />
+        {pretty ? (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 flex items-center px-3 pr-11 text-[14px] text-text">
+            {pretty}
+          </span>
+        ) : null}
         <button
           type="button"
           aria-label={t.ui.calendar.open}
