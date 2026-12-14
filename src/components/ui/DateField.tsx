@@ -54,10 +54,6 @@ export function DateField({ id, label, ariaLabel, value, onChange, error, classN
   const [alignEnd, setAlignEnd] = useState(false);
 
   useEffect(() => {
-    if (!focused) setDraft(value);
-  }, [value, focused]);
-
-  useEffect(() => {
     if (!open) return;
     const frame = requestAnimationFrame(() => {
       rootRef.current?.querySelector<HTMLButtonElement>(`[data-iso="${cursor}"]`)?.focus({ preventScroll: true });
@@ -133,6 +129,7 @@ export function DateField({ id, label, ariaLabel, value, onChange, error, classN
           placeholder={t.ui.calendar.placeholder}
           autoComplete="off"
           spellCheck={false}
+          role="combobox"
           aria-label={label ? undefined : ariaLabel}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
