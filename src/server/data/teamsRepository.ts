@@ -697,16 +697,26 @@ export class TeamsRepository {
     return rows.map(({ memberUserId, ...row }) => ({ ...row, member: memberUserId !== null }));
   }
 
-  /** Team sessions of the caller's teams that a session on this date could join. */
-  async listLinkableTeamSessions(date: string): Promise<LinkableTeamSession[]> {
+  /**
+   * Team sessions of the caller's teams that a personal session on this date could join, plus whether
+   * the caller belongs to any team (so the form can explain a date with nothing to join).
+   */
+  async listLinkableTeamSessions(date: string): Promise<{ hasTeams: boolean; sessions: LinkableTeamSession[] }> {
     const userId = this.actor();
-    return this.db
+    const [membership] = await this.db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .where(eq(teamMembers.userId, userId))
+      .limit(1);
+    if (!membership) return { hasTeams: false, sessions: [] };
+    const sessions = await this.db
       .select({ id: teamSessions.id, teamId: teams.id, teamName: teams.name, name: teamSessions.name })
       .from(teamSessions)
       .innerJoin(teamMembers, and(eq(teamMembers.teamId, teamSessions.teamId), eq(teamMembers.userId, userId)))
       .innerJoin(teams, eq(teams.id, teamSessions.teamId))
       .where(eq(teamSessions.date, date))
       .orderBy(asc(teams.name), asc(teamSessions.id));
+    return { hasTeams: true, sessions };
   }
 
   // -- ranking --------------------------------------------------------------

@@ -11,11 +11,12 @@ export async function gotoReady(page: Page, path: string) {
   ]);
 }
 
-/** Logs a full circuit of 11 reps per station (66 total) as the current user or guest. */
+/** Logs a full circuit of 11 reps per station (66 total) as the current user or guest. `team` picks "Lo hice con". */
 export async function logSession(
   page: Page,
   notes: string,
   type: "training" | "competition" = "training",
+  team?: string,
 ) {
   await gotoReady(page, "/registrar");
 
@@ -33,6 +34,7 @@ export async function logSession(
   for (let i = 0; i < 6; i++) await inputs.nth(i).fill("11");
   await page.getByLabel("Tipo", { exact: true }).selectOption(type);
   await page.getByLabel("Notas (opcional)").fill(notes);
+  if (team) await page.getByLabel("Lo hice con").selectOption({ label: team });
   await expect(page.getByText("66 reps").first()).toBeVisible();
   await page.getByRole("button", { name: "Guardar sesión" }).click();
   await expect(page).toHaveURL(/\/historial$/);
