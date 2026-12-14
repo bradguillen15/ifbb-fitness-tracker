@@ -1,5 +1,6 @@
 import { catalog } from "@/data/catalog";
 import { getCategory, buildResults } from "@/domain/catalog";
+import { DEFAULT_COUNTRY_CODE } from "@/domain/country";
 import { bodyWeightAt, summarizeResults } from "@/domain/session";
 import { hashPassword, DEFAULT_BCRYPT_ROUNDS } from "@/server/auth/password";
 import { eq } from "drizzle-orm";
@@ -63,6 +64,7 @@ export async function insertDemoUser(db: Db, user: DemoUser, passwordHash: strin
       role: user.role,
       sex: user.sex,
       mainCategory: user.mainCategory,
+      countryCode: DEFAULT_COUNTRY_CODE,
     })
     .onConflictDoNothing();
 

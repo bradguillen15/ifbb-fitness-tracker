@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { users } from "@/db/schema";
 import { seedDatabase } from "@/db/seed/seed";
+import { DEFAULT_COUNTRY_CODE } from "@/domain/country";
 import { createTempDb, type TempDb } from "@/test/tempDb";
 import { verifyPassword } from "./password";
 import { DbRateLimiter } from "@/server/security/rateLimit";
@@ -29,6 +30,7 @@ describe("registerUser", () => {
     expect(row.role).toBe("competitor");
     expect(row.sex).toBeNull();
     expect(row.mainCategory).toBeNull();
+    expect(row.countryCode).toBe(DEFAULT_COUNTRY_CODE);
     expect(row.passwordHash).not.toContain("contraseña");
     expect(await verifyPassword("contraseña-segura", row.passwordHash!)).toBe(true);
   });

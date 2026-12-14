@@ -89,7 +89,7 @@ describe("migration 0008: teams and team sessions lose sex and category", () => 
   it("leaves no dangling foreign key and drops the columns", async () => {
     expect(await rows(client, "PRAGMA foreign_key_check")).toEqual([]);
     const columns = async (table: string) => (await rows(client, `PRAGMA table_info(${table})`)).map((c) => c.name);
-    expect(await columns("teams")).toEqual(["id", "name", "created_at"]);
+    expect(await columns("teams")).toEqual(["id", "name", "created_at", "country_code"]);
     expect(await columns("team_sessions")).toEqual(["id", "team_id", "date", "name", "created_at"]);
     const indexes = await rows(client, "PRAGMA index_list(team_sessions)");
     expect(indexes.map((i) => i.name)).toContain("team_sessions_team_date_idx");
@@ -112,5 +112,42 @@ describe("migration 0008: teams and team sessions lose sex and category", () => 
     expect(await rows(client, "SELECT id, team_session_id FROM sessions WHERE id = 's3'")).toEqual([
       { id: "s3", team_session_id: null },
     ]);
+  });
+});
+
+describe("migration 0009: existing users and teams become Costa Rica", () => {
+  let dir: string;
+  let client: Client;
+
+  beforeAll(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "ifbb-migrate-"));
+    const oldFolder = path.join(dir, "drizzle-0008");
+    migrationsUpTo(oldFolder, "0008_redundant_robin_chapel");
+
+    client = createClient({ url: `file:${path.join(dir, "prod-like.db")}` });
+    await client.execute("PRAGMA foreign_keys = ON");
+    const db = drizzle(client, { schema });
+    await migrateDatabase(db, oldFolder);
+    await client.batch([
+      "INSERT INTO users (id, name, email, role) VALUES ('u1', 'Ana', 'ana@x.test', 'competitor')",
+      "INSERT INTO teams (id, name, created_at) VALUES ('t1', 'Alpha', 1000)",
+    ]);
+    await migrateDatabase(db);
+  });
+
+  afterAll(() => {
+    client.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("keeps the rows and stamps them CR without touching their other columns", async () => {
+    expect(await rows(client, "SELECT code, name FROM countries")).toEqual([{ code: "CR", name: "Costa Rica" }]);
+    expect(await rows(client, "SELECT id, name, email, country_code FROM users")).toEqual([
+      { id: "u1", name: "Ana", email: "ana@x.test", country_code: "CR" },
+    ]);
+    expect(await rows(client, "SELECT id, name, created_at, country_code FROM teams")).toEqual([
+      { id: "t1", name: "Alpha", created_at: 1000, country_code: "CR" },
+    ]);
+    expect(await rows(client, "PRAGMA foreign_key_check")).toEqual([]);
   });
 });

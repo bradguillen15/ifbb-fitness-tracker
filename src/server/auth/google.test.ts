@@ -45,6 +45,7 @@ describe("upsertGoogleUser", () => {
       sex: null,
       mainCategory: null,
       role: "competitor",
+      countryCode: "CR",
     });
   });
 

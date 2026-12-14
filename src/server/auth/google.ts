@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { users } from "@/db/schema";
+import { DEFAULT_COUNTRY_CODE } from "@/domain/country";
 import { findUserByEmail } from "@/server/data/users";
 import { nameFromEmail } from "./register";
 
@@ -55,6 +56,7 @@ export async function upsertGoogleUser(db: Db, profile: GoogleProfile): Promise<
       email,
       passwordHash: null,
       role: "competitor",
+      countryCode: DEFAULT_COUNTRY_CODE,
     });
   } catch (error) {
     // A concurrent first sign-in created the row between the lookup and the insert.
