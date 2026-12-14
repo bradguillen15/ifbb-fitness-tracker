@@ -105,7 +105,9 @@ export async function unlinkSessionAction(input: unknown) {
   return run(async (repository) => repository.unlinkSession(unlinkSessionSchema.parse(input).sessionId));
 }
 
-export async function listLinkableTeamSessionsAction(input: unknown): Promise<TeamResult<LinkableTeamSession[]>> {
+export async function listLinkableTeamSessionsAction(
+  input: unknown,
+): Promise<TeamResult<{ hasTeams: boolean; sessions: LinkableTeamSession[] }>> {
   return run(async (repository) => {
     const { date } = linkableQuerySchema.parse(input);
     return repository.listLinkableTeamSessions(date);

@@ -563,9 +563,10 @@ describe("TeamsRepository", () => {
       await repo(LEADER).createTeamSession({ teamId: other, date: "2026-12-09" });
 
       const options = await repo(MEMBER).listLinkableTeamSessions("2026-12-09");
-      expect(options.map((o) => [o.id, o.teamName])).toEqual([[tsId, "Form"]]);
-      expect(await repo(MEMBER).listLinkableTeamSessions("2026-12-11")).toEqual([]);
-      expect(await repo(OUTSIDER).listLinkableTeamSessions("2026-12-09")).toEqual([]);
+      expect(options.hasTeams).toBe(true);
+      expect(options.sessions.map((o) => [o.id, o.teamName])).toEqual([[tsId, "Form"]]);
+      expect(await repo(MEMBER).listLinkableTeamSessions("2026-12-11")).toEqual({ hasTeams: true, sessions: [] });
+      expect(await repo(OUTSIDER).listLinkableTeamSessions("2026-12-09")).toEqual({ hasTeams: false, sessions: [] });
     });
 
     it("shows only attendees, with reps per station and the ranking of the day", async () => {

@@ -22,51 +22,60 @@ export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; session
   const label = (s: TeamSessionSummary) => s.name ?? t.teams.sessionLabel(formatDate(s.date, locale));
 
   return (
-    <section aria-label={t.teams.sessionsTitle} className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
-      <h2 className="font-display m-0 text-[18px] font-bold tracking-[-0.02em]">{t.teams.sessionsTitle}</h2>
-      {sessions.length === 0 ? (
-        <p className="m-0 text-[14px] text-muted">{t.teams.sessionsEmpty}</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col p-0">
-          {sessions.map((s) => (
-            <li
-              key={s.id}
-              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b py-1.5"
-              style={{ borderBottomColor: "var(--divider-soft)" }}
-            >
-              <div className="min-w-0 flex-1 py-1">
-                <p className="m-0 truncate text-[14px] font-semibold">{label(s)}</p>
-                <p className="m-0 text-[12px] text-muted">
-                  {s.name ? `${formatDate(s.date, locale)} · ` : ""}
-                  {t.teams.attendees(s.attendeeCount)}
-                  {s.attended ? ` · ${t.teams.attended}` : ""}
-                </p>
-              </div>
-              <div className="flex gap-1.5">
-                <Link
-                  href={`/equipos/${team.id}/sesiones/${s.id}`}
-                  aria-label={`${t.teams.openSession}: ${label(s)}`}
-                  className="pressable hover-border flex h-11 items-center rounded-[10px] border border-border px-3 text-[13px] font-semibold text-text no-underline"
-                >
-                  {t.teams.openSession}
-                </Link>
-                {canManage && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={t.teams.deleteSessionFor(label(s))}
-                    onClick={() => setDeleting(s)}
-                    className="pressable hover-border h-11 rounded-[10px] px-3 text-[13px] text-negative disabled:opacity-40"
+    <div className={canManage ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6" : undefined}>
+      <section aria-label={t.teams.sessionsTitle} className="flex flex-col gap-3">
+        <h2 className="font-display m-0 text-[18px] font-bold tracking-[-0.02em]">{t.teams.sessionsTitle}</h2>
+        {sessions.length === 0 ? (
+          <p className="m-0 text-[14px] text-muted">{t.teams.sessionsEmpty}</p>
+        ) : (
+          <ul className={canManage ? "m-0 flex list-none flex-col gap-3 p-0" : "m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2"}>
+            {sessions.map((s) => (
+              <li
+                key={s.id}
+                className={
+                  canManage
+                    ? "flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+                    : "flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4"
+                }
+              >
+                <div className="min-w-0">
+                  <p className="m-0 truncate text-[15px] font-semibold">{label(s)}</p>
+                  <p className="m-0 text-[12px] text-muted">
+                    {s.name ? `${formatDate(s.date, locale)} · ` : ""}
+                    {t.teams.attendees(s.attendeeCount)}
+                    {s.attended ? ` · ${t.teams.attended}` : ""}
+                  </p>
+                </div>
+                <div className={canManage ? "flex w-full gap-1.5 sm:w-auto sm:shrink-0" : "mt-auto flex gap-1.5"}>
+                  <Link
+                    href={`/equipos/${team.id}/sesiones/${s.id}`}
+                    aria-label={`${t.teams.openSession}: ${label(s)}`}
+                    className={`pressable hover-border flex h-11 items-center justify-center rounded-[10px] border border-border px-3 text-[13px] font-semibold text-text no-underline ${canManage ? "flex-1 sm:flex-none" : "flex-1"}`}
                   >
-                    {t.teams.deleteSession}
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+                    {t.teams.openSession}
+                  </Link>
+                  {canManage && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={t.teams.deleteSessionFor(label(s))}
+                      onClick={() => setDeleting(s)}
+                      className="pressable hover-border h-11 rounded-[10px] px-3 text-[13px] text-negative disabled:opacity-40"
+                    >
+                      {t.teams.deleteSession}
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {canManage && (
+        <div className="rounded-2xl border border-border bg-surface p-4">
+          <NewTeamSessionForm team={team} />
+        </div>
       )}
-      {canManage && <NewTeamSessionForm team={team} />}
       <ConfirmDialog
         open={deleting !== null}
         title={t.teams.deleteSessionTitle}
@@ -84,7 +93,7 @@ export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; session
         }}
         onCancel={() => setDeleting(null)}
       />
-    </section>
+    </div>
   );
 }
 
@@ -111,7 +120,7 @@ function NewTeamSessionForm({ team }: { team: TeamDetail }) {
   };
 
   return (
-    <form onSubmit={submit} noValidate aria-label={t.teams.newSessionTitle} className="mt-2 flex flex-col gap-3 border-t border-border pt-4">
+    <form onSubmit={submit} noValidate aria-label={t.teams.newSessionTitle} className="flex flex-col gap-3">
       <h3 className="font-display m-0 text-[16px] font-bold">{t.teams.newSessionTitle}</h3>
       <p className="m-0 max-w-[65ch] text-[12px] text-muted">{t.teams.newSessionHint}</p>
       <DateField

@@ -4,28 +4,26 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { useI18n } from "@/hooks/useLocale";
-import { canManageTeam, type RankCandidate } from "@/domain/teams";
+import { canManageTeam } from "@/domain/teams";
 import type { TeamDetail, TeamSessionSummary } from "@/server/data/teamsRepository";
 import { InviteCard } from "./InviteCard";
 import { LeaveButton } from "./LeaveButton";
 import { MembersCard } from "./MembersCard";
-import { RankingCard } from "./RankingCard";
 import { TeamSessionsCard } from "./TeamSessionsCard";
 
 interface TeamScreenProps {
   team: TeamDetail;
   sessions: TeamSessionSummary[];
-  ranking: RankCandidate[];
   currentUserId: string;
 }
 
-const TABS = ["members", "ranking", "sessions"] as const;
+const TABS = ["sessions", "members"] as const;
 type TeamTab = (typeof TABS)[number];
 
 /** Team page container: everything it shows was read on the server for a verified member. */
-export function TeamScreen({ team, sessions, ranking, currentUserId }: TeamScreenProps) {
+export function TeamScreen({ team, sessions, currentUserId }: TeamScreenProps) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<TeamTab>("members");
+  const [tab, setTab] = useState<TeamTab>("sessions");
   const canManage = canManageTeam(team.role);
   const labels = t.teams.tabs;
 
@@ -45,7 +43,7 @@ export function TeamScreen({ team, sessions, ranking, currentUserId }: TeamScree
         ← {t.teams.back}
       </Link>
       <PageHeader title={team.name} />
-      <div role="tablist" aria-label={t.teams.tabsLabel} className="grid grid-cols-3 gap-1 rounded-2xl border border-border bg-surface p-1">
+      <div role="tablist" aria-label={t.teams.tabsLabel} className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-border bg-surface p-1 sm:max-w-md">
         {TABS.map((id, index) => {
           const selected = tab === id;
           return (
@@ -79,13 +77,8 @@ export function TeamScreen({ team, sessions, ranking, currentUserId }: TeamScree
           </div>
         </div>
       )}
-      {tab === "ranking" && (
-        <div role="tabpanel" id={panelDomId("ranking")} aria-labelledby={tabDomId("ranking")} className="lg:max-w-[640px]">
-          <RankingCard candidates={ranking} />
-        </div>
-      )}
       {tab === "sessions" && (
-        <div role="tabpanel" id={panelDomId("sessions")} aria-labelledby={tabDomId("sessions")} className="lg:max-w-[640px]">
+        <div role="tabpanel" id={panelDomId("sessions")} aria-labelledby={tabDomId("sessions")}>
           <TeamSessionsCard team={team} sessions={sessions} />
         </div>
       )}

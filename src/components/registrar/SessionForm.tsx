@@ -8,6 +8,7 @@ import { DateField } from "@/components/ui/DateField";
 import { exerciseWeight, formatWeight, getCategory } from "@/domain/catalog";
 import { MAX_REPS } from "@/domain/limits";
 import { useLinkableTeamSessions } from "@/hooks/useLinkableTeamSessions";
+import type { LinkableTeamSession } from "@/server/data/teamsRepository";
 import { useI18n } from "@/hooks/useLocale";
 import { STATION_COUNT, type Catalog, type CategoryId, type Sex, type SessionType } from "@/domain/types";
 
@@ -17,8 +18,10 @@ export interface SessionFormValues {
   categoryId: CategoryId;
   reps: (number | null)[];
   notes: string;
-  /** Team session to link the new session to (signed-in users with a matching team session). */
+  /** Team session this personal session should count for (same date). */
   teamSessionId?: string;
+  /** The user cleared the team selector, so an existing association should be removed. */
+  unlinkTeam?: boolean;
 }
 
 interface Row {
@@ -38,8 +41,10 @@ interface SessionFormProps {
   /** Edit mode shows the exercises and weights snapshotted when the session was created. */
   snapshotRows?: Row[];
   cancelHref: string;
-  /** Offer the team session selector (signed-in users registering a new session). */
+  /** Offer the team selector (signed-in users). The association is the team session on this date. */
   teamLinking?: boolean;
+  /** Team session this session is already associated with, when editing. */
+  linkedTeamSessionId?: string | null;
   onSubmit: (values: SessionFormValues) => Promise<void>;
 }
 
@@ -60,6 +65,7 @@ export function SessionForm({
   snapshotRows,
   cancelHref,
   teamLinking = false,
+  linkedTeamSessionId = null,
   onSubmit,
 }: SessionFormProps) {
   const { t, locale } = useI18n();
@@ -69,6 +75,7 @@ export function SessionForm({
   const [reps, setReps] = useState<(number | null)[]>(initial.reps);
   const [notes, setNotes] = useState(initial.notes);
   const [pickedTeamSession, setPickedTeamSession] = useState("");
+  const [teamTouched, setTeamTouched] = useState(false);
   const [pendingCategory, setPendingCategory] = useState<CategoryId | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,9 +83,11 @@ export function SessionForm({
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
   const notesRef = useRef<HTMLTextAreaElement>(null);
 
-  const teamOptions = useLinkableTeamSessions(teamLinking && mode === "create", date);
-  // A pick that no longer matches the date or category falls back to "do not link".
-  const teamSessionId = teamOptions.some((o) => o.id === pickedTeamSession) ? pickedTeamSession : "";
+  const { hasTeams, options: teamOptions } = useLinkableTeamSessions(teamLinking, date);
+  // Until the user touches the selector, an edit keeps the association already saved. A pick that
+  // is not one of this date's team sessions falls back to "no team".
+  const chosen = teamTouched ? pickedTeamSession : (linkedTeamSessionId ?? "");
+  const teamSessionId = teamOptions.some((o) => o.id === chosen) ? chosen : "";
 
   const category = getCategory(catalog, categoryId);
   const rows: Row[] =
@@ -134,7 +143,15 @@ export function SessionForm({
     setError(null);
     setSaving(true);
     try {
-      await onSubmit({ date, type, categoryId, reps, notes, ...(teamSessionId ? { teamSessionId } : {}) });
+      await onSubmit({
+        date,
+        type,
+        categoryId,
+        reps,
+        notes,
+        ...(teamSessionId ? { teamSessionId } : {}),
+        ...(teamLinking && teamTouched && !teamSessionId ? { unlinkTeam: true } : {}),
+      });
     } catch {
       setError(t.registrar.errorSave);
       setSaving(false);
@@ -182,6 +199,9 @@ export function SessionForm({
         </span>
       </div>
 
+      {hasTeams && teamOptions.length === 0 && (
+        <p className="m-0 text-[13px] text-muted">{t.teams.formLinkNoMatch}</p>
+      )}
       {teamOptions.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor="equipo-r" className="text-[12px] text-muted">
@@ -190,16 +210,23 @@ export function SessionForm({
           <select
             id="equipo-r"
             value={teamSessionId}
-            onChange={(e) => setPickedTeamSession(e.target.value)}
+            aria-describedby="equipo-r-hint"
+            onChange={(e) => {
+              setTeamTouched(true);
+              setPickedTeamSession(e.target.value);
+            }}
             className={fieldClass}
           >
             <option value="">{t.teams.formLinkNone}</option>
             {teamOptions.map((option) => (
               <option key={option.id} value={option.id}>
-                {t.teams.formLinkOption(option.teamName, option.name)}
+                {teamChoiceLabel(option, teamOptions, t.teams.formLinkOption)}
               </option>
             ))}
           </select>
+          <p id="equipo-r-hint" className="m-0 text-[12px] text-muted">
+            {t.teams.formLinkHint}
+          </p>
         </div>
       )}
       </div>
@@ -345,4 +372,14 @@ export function SessionForm({
       />
     </form>
   );
+}
+
+/** The team name is enough when that team has one session that day; otherwise the session name separates them. */
+function teamChoiceLabel(
+  option: LinkableTeamSession,
+  options: LinkableTeamSession[],
+  format: (team: string, name: string | null) => string,
+): string {
+  const shared = options.some((other) => other.id !== option.id && other.teamId === option.teamId);
+  return shared ? format(option.teamName, option.name) : option.teamName;
 }

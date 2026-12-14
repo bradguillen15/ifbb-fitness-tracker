@@ -13,7 +13,8 @@ import { todayISO } from "@/domain/dates";
 import { STATION_COUNT, type Profile } from "@/domain/types";
 import { useAppData, useCatalog } from "@/hooks/useAppData";
 import { useAuth } from "@/hooks/useAuth";
-import { linkSessionAction } from "@/server/actions/teams";
+import { linkSessionAction, unlinkSessionAction } from "@/server/actions/teams";
+import { useSessionTeamLinks } from "@/hooks/useSessionTeamLinks";
 import { useI18n } from "@/hooks/useLocale";
 import { ProfileSetupForm } from "./ProfileSetupForm";
 import { SessionForm, type SessionFormValues } from "./SessionForm";
@@ -26,9 +27,20 @@ export function RegistrarScreen() {
   const { store, ready, data } = useAppData();
   const catalog = useCatalog();
   const auth = useAuth();
+  const teamLinks = useSessionTeamLinks(auth.status === "user" && editId !== null);
   // Cache Components keeps this route alive (hidden) after navigating away, so
   // the form would keep its old values. Bumping the key after a save remounts it.
   const [formVersion, setFormVersion] = useState(0);
+
+  const associateTeam = async (sessionId: string, values: SessionFormValues) => {
+    if (values.teamSessionId) {
+      const linked = await linkSessionAction({ sessionId, teamSessionId: values.teamSessionId }).catch(() => null);
+      if (!linked?.ok) toast.error(t.teams.formLinkFailed);
+    } else if (values.unlinkTeam) {
+      const unlinked = await unlinkSessionAction({ sessionId }).catch(() => null);
+      if (!unlinked?.ok) toast.error(t.teams.formLinkFailed);
+    }
+  };
 
   const isEdit = editId !== null;
   const title = isEdit ? t.registrar.editTitle : t.registrar.createTitle;
@@ -90,6 +102,8 @@ export function RegistrarScreen() {
             weightKg: r.weightKg,
           }))}
           cancelHref="/historial"
+          teamLinking={auth.status === "user"}
+          linkedTeamSessionId={teamLinks.get(existing.id)?.teamSessionId ?? null}
           onSubmit={async (values) => {
             await store.upsertSession(
               updateSessionFields(existing, {
@@ -100,6 +114,7 @@ export function RegistrarScreen() {
                 bodyWeightHistory: profile.bodyWeights,
               }),
             );
+            await associateTeam(existing.id, values);
             setFormVersion((v) => v + 1);
             toast.success(t.registrar.updated);
             router.push("/historial");
@@ -144,13 +159,8 @@ export function RegistrarScreen() {
               notes: values.notes,
             }),
           );
-          // The session is saved first; a failed link must not lose it.
-          if (values.teamSessionId) {
-            const linked = await linkSessionAction({ sessionId, teamSessionId: values.teamSessionId }).catch(
-              () => null,
-            );
-            if (!linked?.ok) toast.error(t.teams.formLinkFailed);
-          }
+          // The session is saved first; a failed association must not lose it.
+          await associateTeam(sessionId, values);
           setFormVersion((v) => v + 1);
           toast.success(t.registrar.saved);
           router.push("/historial");

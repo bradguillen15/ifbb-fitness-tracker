@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { linkHistoryToTeam, resetRegisterRateLimit } from "./db";
+import { resetRegisterRateLimit } from "./db";
 import { gotoReady, logSession, newUserPage, signIn } from "./helpers";
 
 test.beforeEach(resetRegisterRateLimit);
@@ -12,7 +12,7 @@ const OUTSIDER = "admin@demo.local";
 const inMain = (page: Page, text: string | RegExp) => page.getByRole("main").getByText(text);
 
 /** Opens one section of the team page. Members is the default, so this is a no-op when it is already selected. */
-async function openTeamTab(page: Page, name: "Miembros" | "Ranking" | "Sesiones") {
+async function openTeamTab(page: Page, name: "Miembros" | "Sesiones") {
   const tab = page.getByRole("tab", { name });
   if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
 }
@@ -55,6 +55,7 @@ async function inviteAndAccept(leader: Page, invitee: Page, teamName: string, em
 
 /** Opens the "⋯" menu of one member and picks an action. */
 async function openMemberMenu(page: Page, name: string) {
+  await openTeamTab(page, "Miembros");
   await page.getByRole("region", { name: "Miembros" }).getByRole("button", { name: `Opciones para ${name}` }).click();
   return page.getByRole("menu", { name: `Opciones para ${name}` });
 }
@@ -110,6 +111,7 @@ test.describe("teams", () => {
       await expect(second.page.getByText("This page could not be found.")).toBeVisible();
 
       await acceptInvitation(second.page, name);
+      await openTeamTab(second.page, "Miembros");
       const members = second.page.getByRole("region", { name: "Miembros" });
       await expect(members.getByText("Atleta Dos (tú)")).toBeVisible();
       await expect(members.getByText("Atleta Demo")).toBeVisible();
@@ -120,6 +122,7 @@ test.describe("teams", () => {
       await expect(second.page.getByRole("button", { name: "Salir del equipo" })).toBeEnabled();
 
       await gotoReady(page, `/equipos/${teamId}`);
+      await openTeamTab(page, "Miembros");
       await expect(page.getByRole("heading", { name: "Miembros · 2" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Invitaciones pendientes · 0" })).toBeVisible();
       await memberAction(page, "Atleta Dos", "Quitar del equipo", "Sí, quitar");
@@ -149,9 +152,11 @@ test.describe("teams", () => {
 
       // The leader no longer sees it as pending and can send a new one.
       await page.reload();
+      await openTeamTab(page, "Miembros");
       await expect(page.getByRole("heading", { name: "Invitaciones pendientes · 0" })).toBeVisible();
       await inviteAndWait(page, MEMBER, "Atleta Dos");
       await acceptInvitation(second.page, name);
+      await openTeamTab(second.page, "Miembros");
       await expect(second.page.getByRole("region", { name: "Miembros" }).getByText("Atleta Dos (tú)")).toBeVisible();
     } finally {
       await second.close();
@@ -165,6 +170,7 @@ test.describe("teams", () => {
     try {
       await inviteAndAccept(page, second.page, "Equipo e2e relevo", MEMBER, "Atleta Dos");
       await gotoReady(page, `/equipos/${teamId}`);
+      await openTeamTab(page, "Miembros");
       await expect(page.getByRole("button", { name: "Salir del equipo" })).toBeDisabled();
       await expect(inMain(page, "Antes de salir, cede el liderazgo a otro miembro.")).toBeVisible();
 
@@ -178,6 +184,7 @@ test.describe("teams", () => {
       await expect(page.getByRole("link", { name: /^Abrir Equipo e2e relevo/ })).toHaveCount(0);
 
       await gotoReady(second.page, `/equipos/${teamId}`);
+      await openTeamTab(second.page, "Miembros");
       await expect(second.page.getByRole("region", { name: "Invitar" })).toBeVisible();
     } finally {
       await second.close();
@@ -197,6 +204,7 @@ test.describe("teams", () => {
     try {
       await inviteAndAccept(page, sub.page, name, MEMBER, "Atleta Dos");
       await gotoReady(page, `/equipos/${teamId}`);
+      await openTeamTab(page, "Miembros");
 
       // The leader's actions for the other person sit in one "⋯" menu, which fits a 390px phone.
       const members = page.getByRole("region", { name: "Miembros" });
@@ -237,6 +245,7 @@ test.describe("teams", () => {
 
       // The sub-leader gets the management cards but none of the leader-only controls.
       await gotoReady(sub.page, `/equipos/${teamId}`);
+      await openTeamTab(sub.page, "Miembros");
       const subMembers = sub.page.getByRole("region", { name: "Miembros" });
       await expect(subMembers.getByText("Atleta Dos (tú)")).toBeVisible();
       await expect(subMembers.getByRole("listitem").filter({ hasText: "Atleta Dos (tú)" }).getByRole("img", { name: "Sublíder" })).toBeVisible();
@@ -263,10 +272,12 @@ test.describe("teams", () => {
       await gotoReady(guest.page, "/equipos");
       await expect(guest.page.getByRole("region", { name: "Invitaciones pendientes" }).getByText("Te invitó Atleta Dos")).toBeVisible();
       await acceptInvitation(guest.page, name);
+      await openTeamTab(guest.page, "Miembros");
       await expect(guest.page.getByRole("region", { name: "Miembros" })).not.toContainText("demo.local");
 
       // The leader's list: leader, sub-leader, then members.
       await gotoReady(page, `/equipos/${teamId}`);
+      await openTeamTab(page, "Miembros");
       const names = members.getByRole("listitem").locator("p.font-semibold");
       await expect(names).toHaveText(["Atleta Demo (tú)", "Atleta Dos", "Admin Demo"]);
 
@@ -286,6 +297,7 @@ test.describe("teams", () => {
       await expect(page.getByText("Atleta Dos ya no es sublíder")).toBeVisible();
       await expect(row.getByRole("img", { name: "Sublíder" })).toHaveCount(0);
       await gotoReady(sub.page, `/equipos/${teamId}`);
+      await openTeamTab(sub.page, "Miembros");
       await expect(sub.page.getByRole("heading", { name: "Miembros · 2" })).toBeVisible();
       await expect(sub.page.getByRole("region", { name: "Invitar" })).toHaveCount(0);
       await expect(sub.page.getByRole("button", { name: /^Opciones para/ })).toHaveCount(0);
@@ -348,18 +360,14 @@ test.describe("teams", () => {
       const inputs = page.getByLabel(/^Repeticiones de /);
       await expect(inputs).toHaveCount(6);
       for (let i = 0; i < 6; i++) await inputs.nth(i).fill("20");
-      const select = page.getByLabel("Vincular a una sesión de equipo");
+      const select = page.getByLabel("Lo hice con");
       await expect(select).toBeVisible();
-      await select.selectOption({ label: `${teamName} · Circuito e2e` });
+      await select.selectOption({ label: teamName });
       await page.getByRole("button", { name: "Guardar sesión" }).click();
       await expect(page).toHaveURL(/\/historial$/);
 
-      // The member logs a 66-rep Bronce session without linking, then links it from the team session.
-      await logSession(member.page, "e2e-team-member");
-      await gotoReady(member.page, detailUrl);
-      await member.page.getByLabel("Mi sesión", { exact: true }).selectOption({ label: "Bronce · 66 reps · Entrenamiento · e2e-team-member" });
-      await member.page.getByRole("button", { name: "Vincular", exact: true }).click();
-      await expect(inMain(member.page, "Tu sesión está vinculada a esta sesión de equipo.")).toBeVisible();
+      // The member logs a 66-rep Bronce session in their own app and picks this team.
+      await logSession(member.page, "e2e-team-member", "training", teamName);
 
       // Only the two attendees appear, best first.
       await gotoReady(page, detailUrl);
@@ -370,10 +378,22 @@ test.describe("teams", () => {
       await expect(items.nth(0)).toContainText("120 reps");
       await expect(items.nth(1)).toContainText("Atleta Dos");
       await expect(items.nth(1)).toContainText("66 reps");
+      await expect(items.nth(1)).not.toContainText("1. ");
+      await items.nth(1).getByRole("button").click();
       await expect(items.nth(1)).toContainText("1. ");
 
-      // The member can unlink and drops out of the ranking.
-      await member.page.getByRole("button", { name: "Desvincular" }).click();
+      // Changing the team to none from their own session drops them out of the ranking.
+      await gotoReady(member.page, "/historial");
+      const mine = member.page.getByRole("listitem").filter({ hasText: `Equipo: ${teamName}` });
+      const header = mine.getByRole("button", { name: /Bronce/ });
+      if ((await header.getAttribute("aria-expanded")) !== "true") await header.click();
+      await mine.getByRole("link", { name: "Editar" }).click();
+      const teamSelect = member.page.getByLabel("Lo hice con");
+      await expect(teamSelect.locator("option:checked")).toHaveText(teamName);
+      await teamSelect.selectOption({ label: "Ningún equipo" });
+      await member.page.getByRole("button", { name: "Guardar cambios" }).click();
+      await expect(member.page).toHaveURL(/\/historial$/);
+      await gotoReady(member.page, detailUrl);
       await expect(member.page.getByRole("list", { name: "Ranking del día" }).locator(":scope > li")).toHaveCount(1);
       await gotoReady(page, detailUrl);
       await expect(ranking.locator(":scope > li")).toHaveCount(1);
@@ -406,7 +426,7 @@ test.describe("teams", () => {
 
       // Nobody linked yet: no filters, and the empty state says so.
       await gotoReady(page, detailUrl);
-      await expect(inMain(page, "Nadie ha vinculado una sesión todavía.")).toBeVisible();
+      await expect(inMain(page, "Nadie ha registrado una sesión de este día con este equipo.")).toBeVisible();
       await expect(page.getByRole("group", { name: "Filtros del ranking" })).toHaveCount(0);
 
       // The leader logs 120 reps in Plata and links it from the form; the member links 66 in Bronce.
@@ -415,14 +435,10 @@ test.describe("teams", () => {
       const inputs = page.getByLabel(/^Repeticiones de /);
       await expect(inputs).toHaveCount(6);
       for (let i = 0; i < 6; i++) await inputs.nth(i).fill("20");
-      await page.getByLabel("Vincular a una sesión de equipo").selectOption({ label: `${teamName} · Circuito filtros` });
+      await page.getByLabel("Lo hice con").selectOption({ label: teamName });
       await page.getByRole("button", { name: "Guardar sesión" }).click();
       await expect(page).toHaveURL(/\/historial$/);
-      await logSession(member.page, "e2e-day-filters");
-      await gotoReady(member.page, detailUrl);
-      await member.page.getByLabel("Mi sesión", { exact: true }).selectOption({ label: "Bronce · 66 reps · Entrenamiento · e2e-day-filters" });
-      await member.page.getByRole("button", { name: "Vincular", exact: true }).click();
-      await expect(inMain(member.page, "Tu sesión está vinculada a esta sesión de equipo.")).toBeVisible();
+      await logSession(member.page, "e2e-day-filters", "training", teamName);
 
       await gotoReady(page, detailUrl);
       const ranking = page.getByRole("region", { name: "Ranking del día" });
@@ -448,7 +464,7 @@ test.describe("teams", () => {
       await expect(items).toHaveCount(0);
       await expect(ranking.getByRole("status")).toHaveText("Nadie de esta sesión coincide con estos filtros.");
       // Somebody did link: the empty state is the filter one, and the filters stay to be changed.
-      await expect(ranking.getByText("Nadie ha vinculado una sesión todavía.")).toHaveCount(0);
+      await expect(ranking.getByText("Nadie ha registrado una sesión de este día con este equipo.")).toHaveCount(0);
 
       await filters.getByRole("group", { name: "Sexo" }).getByRole("button", { name: "Todos" }).click();
       await expect(items).toHaveCount(1);
@@ -483,11 +499,7 @@ test.describe("teams", () => {
     try {
       await gotoReady(page, `/equipos/${teamId}`);
       await inviteAndAccept(page, member.page, teamName, MEMBER, "Atleta Dos");
-      await logSession(member.page, "e2e-team-record");
-      await gotoReady(member.page, detailUrl);
-      await member.page.getByLabel("Mi sesión", { exact: true }).selectOption({ label: "Bronce · 66 reps · Entrenamiento · e2e-team-record" });
-      await member.page.getByRole("button", { name: "Vincular", exact: true }).click();
-      await expect(inMain(member.page, "Tu sesión está vinculada a esta sesión de equipo.")).toBeVisible();
+      await logSession(member.page, "e2e-team-record", "training", teamName);
 
       // While a member, the label in the personal history links to the team session.
       const label = `Equipo: ${teamName} · Circuito registro`;
@@ -511,73 +523,6 @@ test.describe("teams", () => {
       await expect(items).toHaveCount(1);
       await expect(items.first()).toContainText("Atleta Dos");
       await expect(items.first()).toContainText("(ex miembro)");
-      await gotoReady(page, `/equipos/${teamId}`);
-      await openTeamTab(page, "Ranking");
-      await expect(page.getByRole("region", { name: "Ranking del equipo" }).getByRole("status")).toBeVisible();
-    } finally {
-      await member.close();
-    }
-  });
-
-  test("the team ranking uses each member's best linked session and filters by category, sex and type", async ({
-    page,
-    browser,
-    baseURL,
-  }) => {
-    await signIn(page, LEADER);
-    const teamId = await createTeam(page, "Equipo e2e ranking");
-    const member = await twoUsers(browser, baseURL);
-    try {
-      await inviteAndAccept(page, member.page, "Equipo e2e ranking", MEMBER, "Atleta Dos");
-      await gotoReady(page, `/equipos/${teamId}`);
-      await openTeamTab(page, "Ranking");
-
-      // Nobody has linked a session yet: the seeded personal history alone does not count.
-      const ranking = page.getByRole("region", { name: "Ranking del equipo" });
-      await expect(ranking.getByRole("status")).toHaveText("Nadie tiene sesiones completas vinculadas con estos filtros.");
-      await linkHistoryToTeam(teamId, ["demo-atleta", "demo-atleta2"]);
-      await gotoReady(page, `/equipos/${teamId}`);
-      await openTeamTab(page, "Ranking");
-
-      const items = ranking.getByRole("list", { name: "Ranking del equipo" }).locator(":scope > li");
-      const filter = (group: string, option: string) =>
-        ranking.getByRole("group", { name: group }).getByRole("button", { name: option, exact: true }).click();
-
-      // Seeded history: Atleta Demo peaks at 213 (Bronce) and 186 (Plata), Atleta Dos at 139 (Bronce).
-      await expect(items).toHaveCount(2);
-      await expect(items.nth(0)).toContainText("Atleta Demo");
-      await expect(items.nth(0)).toContainText("213 reps");
-      await expect(items.nth(0)).toContainText("Bronce · Hombre");
-      await expect(items.nth(1)).toContainText("Atleta Dos");
-      await expect(items.nth(1)).toContainText("139 reps");
-      await expect(items.nth(1)).toContainText("Bronce · Mujer");
-
-      await filter("Categoría", "Plata");
-      await expect(items).toHaveCount(1);
-      await expect(items.first()).toContainText("Atleta Demo");
-      await expect(items.first()).toContainText("186 reps");
-
-      await filter("Categoría", "Bronce");
-      await expect(items).toHaveCount(2);
-
-      await ranking.getByRole("group", { name: "Sexo" }).getByRole("button", { name: "Mujer" }).click();
-      await expect(items).toHaveCount(1);
-      await expect(items.first()).toContainText("Atleta Dos");
-      await ranking.getByRole("group", { name: "Sexo" }).getByRole("button", { name: "Hombre" }).click();
-      await expect(items).toHaveCount(1);
-      await expect(items.first()).toContainText("Atleta Demo");
-
-      await ranking.getByRole("group", { name: "Tipo de sesión" }).getByRole("button", { name: "Competencia" }).click();
-      await expect(items).toHaveCount(0);
-      await expect(ranking.getByRole("status")).toHaveText("Nadie tiene sesiones completas vinculadas con estos filtros.");
-
-      // The member sees the same ranking.
-      await gotoReady(member.page, `/equipos/${teamId}`);
-      await openTeamTab(member.page, "Ranking");
-      await expect(
-        member.page.getByRole("region", { name: "Ranking del equipo" }).getByRole("list", { name: "Ranking del equipo" }).locator(":scope > li"),
-      ).toHaveCount(2);
-
     } finally {
       await member.close();
     }
