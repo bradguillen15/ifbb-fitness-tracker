@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { DateField } from "@/components/ui/DateField";
 import { TextField } from "@/components/ui/TextField";
 import { formatDate, todayISO } from "@/domain/dates";
 import { MAX_TEAM_NAME_LENGTH } from "@/domain/limits";
@@ -11,8 +12,6 @@ import { useI18n } from "@/hooks/useLocale";
 import { createTeamSessionAction, deleteTeamSessionAction } from "@/server/actions/teams";
 import type { TeamDetail, TeamSessionSummary } from "@/server/data/teamsRepository";
 import { usePerform } from "./usePerform";
-
-const fieldClass = "h-11 rounded-[10px] border border-border bg-bg px-3 text-[14px] text-text font-[inherit]";
 
 /** Team sessions with their attendance; the leader and the sub-leaders create and delete them. */
 export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; sessions: TeamSessionSummary[] }) {
@@ -24,7 +23,7 @@ export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; session
 
   return (
     <section aria-label={t.teams.sessionsTitle} className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4">
-      <h2 className="font-display m-0 text-[18px] font-bold">{t.teams.sessionsTitle}</h2>
+      <h2 className="font-display m-0 text-[18px] font-bold tracking-[-0.02em]">{t.teams.sessionsTitle}</h2>
       {sessions.length === 0 ? (
         <p className="m-0 text-[14px] text-muted">{t.teams.sessionsEmpty}</p>
       ) : (
@@ -114,25 +113,14 @@ function NewTeamSessionForm({ team }: { team: TeamDetail }) {
   return (
     <form onSubmit={submit} noValidate aria-label={t.teams.newSessionTitle} className="mt-2 flex flex-col gap-3 border-t border-border pt-4">
       <h3 className="font-display m-0 text-[16px] font-bold">{t.teams.newSessionTitle}</h3>
-      <p className="m-0 text-[12px] text-muted">{t.teams.newSessionHint}</p>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="equipo-sesion-fecha" className="text-[12px] text-muted">
-          {t.teams.sessionDate}
-        </label>
-        <input
-          id="equipo-sesion-fecha"
-          type="date"
-          required
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className={fieldClass}
-        />
-        {error && (
-          <span role="alert" className="text-[12px] text-negative">
-            {error}
-          </span>
-        )}
-      </div>
+      <p className="m-0 max-w-[65ch] text-[12px] text-muted">{t.teams.newSessionHint}</p>
+      <DateField
+        id="equipo-sesion-fecha"
+        label={t.teams.sessionDate}
+        value={date}
+        onChange={setDate}
+        error={error ?? undefined}
+      />
       <TextField
         id="equipo-sesion-nombre"
         label={t.teams.sessionName}

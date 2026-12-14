@@ -113,6 +113,13 @@ export const en: Dictionary = {
     loading: "Loading…",
     openMenu: "Open menu",
     closeMenu: "Close menu",
+    calendar: {
+      open: "Open calendar",
+      previousMonth: "Previous month",
+      nextMonth: "Next month",
+      today: "Today",
+      placeholder: "Choose a date",
+    },
   },
   sex: {
     label: "Sex",

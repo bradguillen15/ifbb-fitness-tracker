@@ -116,6 +116,13 @@ export const es = {
     loading: "Cargando…",
     openMenu: "Abrir menú",
     closeMenu: "Cerrar menú",
+    calendar: {
+      open: "Abrir calendario",
+      previousMonth: "Mes anterior",
+      nextMonth: "Mes siguiente",
+      today: "Hoy",
+      placeholder: "Elegir fecha",
+    },
   },
   sex: {
     label: "Sexo",
