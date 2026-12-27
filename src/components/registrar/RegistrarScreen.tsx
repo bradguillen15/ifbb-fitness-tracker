@@ -6,18 +6,19 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
+import { getCatalogStore } from "@/data/catalogStore";
 import { createSession, updateSessionFields } from "@/domain/session";
-import { getCategory } from "@/domain/catalog";
+import { getCategory, sameExercises } from "@/domain/catalog";
 import { newId } from "@/domain/id";
-import { todayISO } from "@/domain/dates";
-import { STATION_COUNT, type Profile } from "@/domain/types";
+import { STATION_COUNT } from "@/domain/types";
 import { useAppData, useCatalog } from "@/hooks/useAppData";
 import { useAuth } from "@/hooks/useAuth";
 import { linkSessionAction, unlinkSessionAction } from "@/server/actions/teams";
 import { useSessionTeamLinks } from "@/hooks/useSessionTeamLinks";
 import { useI18n } from "@/hooks/useLocale";
+import { useToday } from "@/hooks/useToday";
 import { ProfileSetupForm } from "./ProfileSetupForm";
-import { SessionForm, type SessionFormValues } from "./SessionForm";
+import { CatalogChangedError, SessionForm, type SessionFormValues } from "./SessionForm";
 
 /** Container: wires the form to the catalog, the profile and the local store. */
 export function RegistrarScreen() {
@@ -26,6 +27,7 @@ export function RegistrarScreen() {
   const { t } = useI18n();
   const { store, ready, data } = useAppData();
   const catalog = useCatalog();
+  const today = useToday();
   const auth = useAuth();
   const teamLinks = useSessionTeamLinks(auth.status === "user" && editId !== null);
   // Cache Components keeps this route alive (hidden) after navigating away, so
@@ -59,7 +61,7 @@ export function RegistrarScreen() {
     return (
       <>
         <PageHeader title={title} />
-        <ProfileSetupForm onSave={(p: Profile) => store.saveProfile(p)} />
+        <ProfileSetupForm onSave={(p) => store.saveProfile(p)} />
       </>
     );
   }
@@ -125,7 +127,7 @@ export function RegistrarScreen() {
   }
 
   const initial: SessionFormValues = {
-    date: todayISO(),
+    date: today,
     type: "training",
     categoryId: profile.mainCategory,
     reps: Array<number | null>(STATION_COUNT).fill(null),
@@ -147,18 +149,25 @@ export function RegistrarScreen() {
           const category = getCategory(catalog, values.categoryId);
           if (!category) throw new Error("Unknown category");
           const sessionId = newId();
-          await store.upsertSession(
-            createSession({
-              id: sessionId,
-              date: values.date,
-              category,
-              type: values.type,
-              sex: profile.sex,
-              bodyWeightHistory: profile.bodyWeights,
-              reps: values.reps,
-              notes: values.notes,
-            }),
-          );
+          const session = createSession({
+            id: sessionId,
+            date: values.date,
+            category,
+            type: values.type,
+            sex: profile.sex,
+            bodyWeightHistory: profile.bodyWeights,
+            reps: values.reps,
+            notes: values.notes,
+          });
+          try {
+            await store.upsertSession(session);
+          } catch (error) {
+            // The server refuses exercises replaced since this page loaded the catalog.
+            const fresh = await getCatalogStore().refresh();
+            const current = fresh && getCategory(fresh, values.categoryId);
+            if (current && !sameExercises(category, current)) throw new CatalogChangedError();
+            throw error;
+          }
           // The session is saved first; a failed association must not lose it.
           await associateTeam(sessionId, values);
           setFormVersion((v) => v + 1);

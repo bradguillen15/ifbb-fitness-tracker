@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { CategoryPills } from "@/components/ui/CategoryPills";
 import { SexPicker } from "@/components/ui/SexPicker";
-import type { CategoryId, Profile, Sex } from "@/domain/types";
+import type { CategoryId, ProfileDetails, Sex } from "@/domain/types";
 import { useI18n } from "@/hooks/useLocale";
 
 /** Shown the first time someone registers a session without a local profile. */
-export function ProfileSetupForm({ onSave }: { onSave: (profile: Profile) => Promise<void> }) {
+export function ProfileSetupForm({ onSave }: { onSave: (profile: ProfileDetails) => Promise<void> }) {
   const { t } = useI18n();
   const [sex, setSex] = useState<Sex | null>(null);
   const [mainCategory, setMainCategory] = useState<CategoryId>("bronce");
@@ -18,7 +18,7 @@ export function ProfileSetupForm({ onSave }: { onSave: (profile: Profile) => Pro
     if (!sex || saving) return;
     setSaving(true);
     try {
-      await onSave({ name: "", sex, mainCategory, bodyWeights: [] });
+      await onSave({ name: "", sex, mainCategory });
     } catch {
       setSaving(false);
     }

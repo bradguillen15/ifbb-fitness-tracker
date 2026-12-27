@@ -1,7 +1,8 @@
-import { EMPTY_APP_DATA, type AppData, type Profile, type Session } from "@/domain/types";
+import { editWeight, removeWeight } from "@/domain/bodyWeight";
+import { EMPTY_APP_DATA, type AppData, type BodyWeightEntry, type ProfileDetails, type Session } from "@/domain/types";
 import { normalizeSession } from "@/domain/session";
 import type { Repository } from "./repository";
-import { appDataSchema } from "./schema";
+import { appDataSchema, storedAppDataSchema } from "./schema";
 
 /** The subset of the Web Storage API the repository needs. */
 export interface KeyValueStorage {
@@ -46,7 +47,7 @@ export class LocalStorageRepository implements Repository {
     const raw = this.storage.getItem(this.key);
     if (!raw) return { ...EMPTY_APP_DATA, sessions: [] };
     try {
-      const parsed = appDataSchema.safeParse(JSON.parse(raw));
+      const parsed = storedAppDataSchema.safeParse(JSON.parse(raw));
       if (parsed.success) return parsed.data;
     } catch {
       // corrupted JSON, treated as empty
@@ -54,16 +55,32 @@ export class LocalStorageRepository implements Repository {
     return { ...EMPTY_APP_DATA, sessions: [] };
   }
 
+  /** Throws on data `read` would reject: storing it would lose everything on the next load. */
   private write(data: AppData): void {
-    this.storage.setItem(this.key, JSON.stringify(data));
+    this.storage.setItem(this.key, JSON.stringify(appDataSchema.parse(data)));
   }
 
   async load(): Promise<AppData> {
     return this.read();
   }
 
-  async saveProfile(profile: Profile): Promise<void> {
-    this.write({ ...this.read(), profile });
+  async saveProfile(profile: ProfileDetails): Promise<void> {
+    const data = this.read();
+    this.write({ ...data, profile: { ...profile, bodyWeights: data.profile?.bodyWeights ?? [] } });
+  }
+
+  async saveWeight(entry: BodyWeightEntry, replacesDate: string = entry.date): Promise<void> {
+    this.changeWeights((weights) => editWeight(weights, replacesDate, entry));
+  }
+
+  async deleteWeight(date: string): Promise<void> {
+    this.changeWeights((weights) => removeWeight(weights, date));
+  }
+
+  private changeWeights(change: (weights: BodyWeightEntry[]) => BodyWeightEntry[]): void {
+    const data = this.read();
+    if (!data.profile) throw new Error("Body weights need a profile");
+    this.write({ ...data, profile: { ...data.profile, bodyWeights: change(data.profile.bodyWeights) } });
   }
 
   async upsertSession(session: Session): Promise<void> {
@@ -79,6 +96,12 @@ export class LocalStorageRepository implements Repository {
         ? [...data.sessions, normalized]
         : data.sessions.map((s, i) => (i === index ? normalized : s));
     this.write({ ...data, sessions });
+  }
+
+  async restoreSession(session: Session): Promise<void> {
+    const data = this.read();
+    const others = data.sessions.filter((s) => s.id !== session.id);
+    this.write({ ...data, sessions: [...others, normalizeSession(session, [])] });
   }
 
   async deleteSession(id: string): Promise<void> {

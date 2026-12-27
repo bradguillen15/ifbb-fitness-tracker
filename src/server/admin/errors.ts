@@ -6,10 +6,10 @@ export class ForbiddenError extends Error {
   }
 }
 
-/** Revoking this admin would leave the app without any admin. */
+/** Revoking this admin, or deleting their account, would leave the app without any admin. */
 export class LastAdminError extends Error {
   constructor() {
-    super("The last admin cannot be revoked");
+    super("The last admin cannot be removed");
     this.name = "LastAdminError";
   }
 }

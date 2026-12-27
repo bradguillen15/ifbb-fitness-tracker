@@ -25,6 +25,11 @@ export function getCategory(
   return catalog.categories.find((c) => c.id === id);
 }
 
+/** Whether both versions of a category list the same exercises in the same order. */
+export function sameExercises(a: CatalogCategory, b: CatalogCategory): boolean {
+  return a.exercises.length === b.exercises.length && a.exercises.every((e, i) => e.id === b.exercises[i].id);
+}
+
 export function findExercise(
   catalog: Catalog,
   exerciseId: string,

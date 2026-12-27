@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysBetween, formatDate, formatNumber, isISODate, monthGrid, shiftISODate, shiftMonth, todayISO } from "./dates";
+import { daysBetween, formatDate, formatNumber, isISODate, monthGrid, parseTypedDate, shiftISODate, shiftMonth, todayISO } from "./dates";
 
 describe("formatDate", () => {
   it("formats in Spanish", () => {
@@ -30,6 +30,15 @@ describe("date helpers", () => {
     expect(isISODate("2026-02-28")).toBe(true);
     expect(daysBetween("2026-04-01", "2026-04-10")).toBe(9);
     expect(todayISO(new Date(2026, 3, 10))).toBe("2026-04-10");
+  });
+});
+
+describe("parseTypedDate", () => {
+  it("accepts ISO and day-first dates, and nothing else", () => {
+    expect(parseTypedDate(" 2026-12-03 ")).toBe("2026-12-03");
+    expect(parseTypedDate("03/12/2026")).toBe("2026-12-03");
+    expect(parseTypedDate("3-12-2026")).toBe("2026-12-03");
+    for (const text of ["", "31/02/2026", "12/31/2026", "3/12/26", "mañana"]) expect(parseTypedDate(text)).toBeNull();
   });
 });
 

@@ -7,6 +7,7 @@ import { getCategory } from "@/domain/catalog";
 import { createSession } from "@/domain/session";
 import type { Session } from "@/domain/types";
 import { createTempDb, type TempDb } from "@/test/tempDb";
+import { LastAdminError } from "@/server/admin/errors";
 import { DbRepository, InvalidDataError, NotFoundError } from "./dbRepository";
 
 const ATLETA = "demo-atleta";
@@ -105,22 +106,31 @@ describe("DbRepository", () => {
   });
 
   describe("profile", () => {
-    it("replaces body weights and keeps the name when the incoming one is empty", async () => {
+    it("keeps the body weights, and the name when the incoming one is empty", async () => {
       const before = (await b.load()).profile!;
-      await b.saveProfile({
-        name: "",
-        sex: "female",
-        mainCategory: "plata",
-        bodyWeights: [
-          { date: "2026-12-01", kg: 60 },
-          { date: "2026-12-01", kg: 60.5 },
-        ],
-      });
+      await b.saveProfile({ name: "", sex: "female", mainCategory: "plata" });
       const after = (await b.load()).profile!;
       expect(after.name).toBe(before.name);
       expect(after.mainCategory).toBe("plata");
-      expect(after.bodyWeights).toEqual([{ date: "2026-12-01", kg: 60.5 }]);
-      expect((await a.load()).profile?.bodyWeights).toHaveLength(3);
+      expect(after.bodyWeights).toEqual(before.bodyWeights);
+    });
+
+    it("adds, replaces, moves and deletes one weight without touching the rest", async () => {
+      const before = (await a.load()).profile!.bodyWeights;
+      const others = (await b.load()).profile!.bodyWeights;
+      const added = async () => (await a.load()).profile!.bodyWeights.filter((w) => w.date >= "2026-12-20");
+
+      await a.saveWeight({ date: "2026-12-20", kg: 80 });
+      await a.saveWeight({ date: "2026-12-20", kg: 80.5 });
+      await a.saveWeight({ date: "2026-12-21", kg: 79 });
+      expect(await added()).toEqual([{ date: "2026-12-20", kg: 80.5 }, { date: "2026-12-21", kg: 79 }]);
+
+      await a.saveWeight({ date: "2026-12-21", kg: 78 }, "2026-12-20");
+      expect(await added()).toEqual([{ date: "2026-12-21", kg: 78 }]);
+
+      await a.deleteWeight("2026-12-21");
+      expect((await a.load()).profile!.bodyWeights).toEqual(before);
+      expect((await b.load()).profile!.bodyWeights).toEqual(others);
     });
   });
 
@@ -147,7 +157,7 @@ describe("DbRepository", () => {
       const fresh = new DbRepository(temp.db, "fresh-user");
       expect((await fresh.load()).profile).toBeNull();
 
-      await fresh.saveProfile({ name: "", sex: "female", mainCategory: "oro", bodyWeights: [] });
+      await fresh.saveProfile({ name: "", sex: "female", mainCategory: "oro" });
       expect((await fresh.load()).profile).toEqual({
         name: "fresh.user",
         sex: "female",
@@ -264,8 +274,8 @@ describe("DbRepository", () => {
         name: "",
         sex: "male",
         mainCategory: "bronce",
-        bodyWeights: [{ date: "2026-12-01", kg: 80 }],
       });
+      await leaving.saveWeight({ date: "2026-12-01", kg: 80 });
       await leaving.upsertSession(buildSession("leaving-1", "2026-12-02"));
       await temp.db.insert(rateLimits).values([
         { key: "signin:email:leaving@e2e.test", count: 2, windowStart: Date.now() },
@@ -286,6 +296,17 @@ describe("DbRepository", () => {
       expect(await b.load()).toEqual(othersBefore);
       expect((await a.load()).sessions).toHaveLength(sessionsBefore);
       await expect(leaving.load()).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it("refuses the last admin, and lets one of two leave", async () => {
+      const admin = new DbRepository(temp.db, "demo-admin");
+      await expect(admin.deleteAccount()).rejects.toBeInstanceOf(LastAdminError);
+      const [kept] = await temp.db.select({ role: users.role }).from(users).where(eq(users.id, "demo-admin"));
+      expect(kept.role).toBe("admin");
+
+      await temp.db.insert(users).values({ id: "admin-2", name: "admin 2", email: "admin2@e2e.test", role: "admin" });
+      await new DbRepository(temp.db, "admin-2").deleteAccount();
+      expect(await temp.db.select().from(users).where(eq(users.id, "admin-2"))).toEqual([]);
     });
 
     it("refuses an unknown user without touching anything", async () => {

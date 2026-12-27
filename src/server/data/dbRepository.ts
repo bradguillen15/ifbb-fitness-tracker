@@ -5,6 +5,7 @@ import type { Db } from "@/db/client";
 import { exercises, rateLimits, sessions, stationResults, teamSessions, users, weightEntries } from "@/db/schema";
 import type { Repository } from "@/data/repository";
 import { normalizeSession } from "@/domain/session";
+import { LastAdminError } from "@/server/admin/errors";
 import { accountDeletionTeamStatements } from "./teamAccount";
 import {
   EMPTY_APP_DATA,
@@ -12,6 +13,7 @@ import {
   type BodyWeightEntry,
   type CategoryId,
   type Profile,
+  type ProfileDetails,
   type Session,
 } from "@/domain/types";
 
@@ -140,8 +142,35 @@ export class DbRepository implements Repository {
     };
   }
 
-  async saveProfile(profile: Profile): Promise<void> {
-    await runBatch(this.db, this.profileStatements(profile));
+  async saveProfile(profile: ProfileDetails): Promise<void> {
+    const name = profile.name.trim();
+    await this.db
+      .update(users)
+      .set({
+        sex: profile.sex,
+        mainCategory: profile.mainCategory,
+        // The form sends every detail, so a missing height means it was cleared.
+        heightCm: profile.heightCm ?? null,
+        // An empty name (guest profile) must not blank the account name.
+        ...(name ? { name } : {}),
+      })
+      .where(eq(users.id, this.userId));
+  }
+
+  async saveWeight(entry: BodyWeightEntry, replacesDate: string = entry.date): Promise<void> {
+    const statements: BatchItem<"sqlite">[] = [];
+    if (replacesDate !== entry.date) statements.push(this.deleteWeightStatement(replacesDate));
+    statements.push(
+      this.db
+        .insert(weightEntries)
+        .values({ id: randomUUID(), userId: this.userId, date: entry.date, kg: entry.kg })
+        .onConflictDoUpdate({ target: [weightEntries.userId, weightEntries.date], set: { kg: entry.kg } }),
+    );
+    await runBatch(this.db, statements);
+  }
+
+  async deleteWeight(date: string): Promise<void> {
+    await this.deleteWeightStatement(date);
   }
 
   async upsertSession(session: Session): Promise<void> {
@@ -158,6 +187,17 @@ export class DbRepository implements Repository {
     // Only a new session borrows the body weight on record; an edit keeps its own.
     const history = existing || session.bodyWeightKg !== null ? [] : await this.bodyWeightHistory();
     await runBatch(this.db, this.sessionStatements(normalizeSession(session, history), "upsert"));
+  }
+
+  /**
+   * Undo of a deletion. Unlike a new session it may use exercises that left the catalog, and it
+   * keeps its own body weight (or the lack of one).
+   */
+  async restoreSession(session: Session): Promise<void> {
+    await this.assertKnownExercises([session]);
+    const [existing] = await this.db.select({ userId: sessions.userId }).from(sessions).where(eq(sessions.id, session.id));
+    if (existing && existing.userId !== this.userId) throw new NotFoundError("Session");
+    await runBatch(this.db, this.sessionStatements(normalizeSession(session, []), "upsert"));
   }
 
   async deleteSession(id: string): Promise<void> {
@@ -222,14 +262,30 @@ export class DbRepository implements Repository {
   /**
    * Permanently removes the account and everything it owns. Children are deleted
    * explicitly (not only through the cascades) and in one batch, so it is all or nothing.
+   * The last admin cannot leave: nobody could open the admin area or name another one.
    */
   async deleteAccount(): Promise<void> {
-    const [user] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, this.userId));
+    const [user] = await this.db.select({ email: users.email, role: users.role }).from(users).where(eq(users.id, this.userId));
     if (!user) throw new NotFoundError("User");
 
     const ownSessionIds = this.db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, this.userId));
     const teamStatements = await accountDeletionTeamStatements(this.db, this.userId);
-    await runBatch(this.db, [
+    // Giving up the role first, in one conditional UPDATE, keeps two admins leaving at once from
+    // both passing the check.
+    if (user.role === "admin") {
+      const demoted = await this.db
+        .update(users)
+        .set({ role: "competitor" })
+        .where(
+          and(
+            eq(users.id, this.userId),
+            eq(users.role, "admin"),
+            sql`(select count(*) from ${users} where ${users.role} = 'admin') > 1`,
+          ),
+        );
+      if (demoted.rowsAffected === 0) throw new LastAdminError();
+    }
+    const deletion = runBatch(this.db, [
       ...teamStatements,
       this.db.delete(stationResults).where(inArray(stationResults.sessionId, ownSessionIds)),
       this.db.delete(sessions).where(eq(sessions.userId, this.userId)),
@@ -238,6 +294,13 @@ export class DbRepository implements Repository {
       this.db.delete(rateLimits).where(eq(rateLimits.key, `invite:leader:${this.userId}`)),
       this.db.delete(users).where(eq(users.id, this.userId)),
     ]);
+    try {
+      await deletion;
+    } catch (error) {
+      // The account is still there, so it keeps its role.
+      if (user.role === "admin") await this.db.update(users).set({ role: "admin" }).where(eq(users.id, this.userId));
+      throw error;
+    }
   }
 
   // -- helpers -------------------------------------------------------------
@@ -249,31 +312,10 @@ export class DbRepository implements Repository {
       .where(and(eq(sessions.id, id), eq(sessions.userId, this.userId)));
   }
 
-  private profileStatements(profile: Profile): BatchItem<"sqlite">[] {
-    const byDate = new Map(profile.bodyWeights.map((w) => [w.date, w.kg]));
-    const name = profile.name.trim();
-    const statements: BatchItem<"sqlite">[] = [
-      this.db
-        .update(users)
-        .set({
-          sex: profile.sex,
-          mainCategory: profile.mainCategory,
-          // The form sends the whole profile, so a missing height means it was cleared.
-          heightCm: profile.heightCm ?? null,
-          // An empty name (guest profile) must not blank the account name.
-          ...(name ? { name } : {}),
-        })
-        .where(eq(users.id, this.userId)),
-      this.db.delete(weightEntries).where(eq(weightEntries.userId, this.userId)),
-    ];
-    for (const part of chunks([...byDate])) {
-      statements.push(
-        this.db.insert(weightEntries).values(
-          part.map(([date, kg]) => ({ id: randomUUID(), userId: this.userId, date, kg })),
-        ),
-      );
-    }
-    return statements;
+  private deleteWeightStatement(date: string) {
+    return this.db
+      .delete(weightEntries)
+      .where(and(eq(weightEntries.userId, this.userId), eq(weightEntries.date, date)));
   }
 
   private sessionStatements(session: Session, mode: "insert" | "upsert"): BatchItem<"sqlite">[] {

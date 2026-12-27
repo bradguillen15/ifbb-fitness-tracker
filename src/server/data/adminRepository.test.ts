@@ -199,6 +199,15 @@ describe("AdminRepository", () => {
       expect(after.results[1]).toMatchObject({ exerciseId: "plata-2", name: "Jefferson squat", weightKg: 60 });
     });
 
+    it("restores a deleted session that used the old exercise", async () => {
+      const repo = new DbRepository(temp.db, ATLETA);
+      const [session] = (await repo.load()).sessions.filter((s) => s.categoryId === "plata");
+      await repo.deleteSession(session.id);
+      await repo.restoreSession(session);
+      expect((await repo.load()).sessions.find((s) => s.id === session.id)).toEqual(session);
+      await expect(new DbRepository(temp.db, "demo-atleta2").restoreSession(session)).rejects.toThrow("not found");
+    });
+
     it("refuses a NEW session that still uses the deactivated exercise", async () => {
       const repo = new DbRepository(temp.db, ATLETA);
       const [existing] = (await repo.load()).sessions.filter((s) => s.categoryId === "plata");

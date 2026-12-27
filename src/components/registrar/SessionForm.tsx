@@ -12,6 +12,9 @@ import type { LinkableTeamSession } from "@/server/data/teamsRepository";
 import { useI18n } from "@/hooks/useLocale";
 import { STATION_COUNT, type Catalog, type CategoryId, type Sex, type SessionType } from "@/domain/types";
 
+/** The save failed because the category's exercises changed; the form already shows the new ones. */
+export class CatalogChangedError extends Error {}
+
 export interface SessionFormValues {
   date: string;
   type: SessionType;
@@ -69,9 +72,13 @@ export function SessionForm({
   onSubmit,
 }: SessionFormProps) {
   const { t, locale } = useI18n();
-  const [date, setDate] = useState(initial.date);
+  // Null until the user picks one (or starts typing reps): the defaults then follow the current
+  // day and profile, because this route stays alive between visits.
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const date = pickedDate ?? initial.date;
   const [type, setType] = useState<SessionType>(initial.type);
-  const [categoryId, setCategoryId] = useState<CategoryId>(initial.categoryId);
+  const [pickedCategory, setPickedCategory] = useState<CategoryId | null>(null);
+  const categoryId = pickedCategory ?? initial.categoryId;
   const [reps, setReps] = useState<(number | null)[]>(initial.reps);
   const [notes, setNotes] = useState(initial.notes);
   const [pickedTeamSession, setPickedTeamSession] = useState("");
@@ -106,18 +113,22 @@ export function SessionForm({
   const total = reps.reduce<number>((sum, r) => sum + (r ?? 0), 0);
   const missing = reps.filter((r) => r === null).length;
 
-  const setRep = (index: number, value: number | null) =>
+  const setRep = (index: number, value: number | null) => {
+    // These reps belong to the day and category on screen.
+    setPickedDate(date);
+    setPickedCategory(categoryId);
     setReps((prev) => prev.map((r, i) => (i === index ? value : r)));
+  };
 
   const requestCategory = (next: CategoryId) => {
     if (next === categoryId) return;
     if (reps.some((r) => r !== null)) setPendingCategory(next);
-    else setCategoryId(next);
+    else setPickedCategory(next);
   };
 
   const confirmCategory = () => {
     if (pendingCategory) {
-      setCategoryId(pendingCategory);
+      setPickedCategory(pendingCategory);
       setReps(Array<number | null>(STATION_COUNT).fill(null));
     }
     setPendingCategory(null);
@@ -152,8 +163,8 @@ export function SessionForm({
         ...(teamSessionId ? { teamSessionId } : {}),
         ...(teamLinking && teamTouched && !teamSessionId ? { unlinkTeam: true } : {}),
       });
-    } catch {
-      setError(t.registrar.errorSave);
+    } catch (error) {
+      setError(error instanceof CatalogChangedError ? t.registrar.errorCatalogChanged : t.registrar.errorSave);
       setSaving(false);
     }
   };
@@ -167,7 +178,7 @@ export function SessionForm({
       {/* Phones: a plain stack. Desktop: left column (details) beside the stations. */}
       <div className="contents lg:col-start-1 lg:row-start-1 lg:flex lg:flex-col lg:gap-4">
       <div className="grid grid-cols-2 gap-2.5">
-        <DateField id="fecha-r" label={t.registrar.date} value={date} onChange={setDate} className="bg-surface" />
+        <DateField id="fecha-r" label={t.registrar.date} value={date} onChange={setPickedDate} className="bg-surface" />
         <div className="flex flex-col gap-1.5">
           <label htmlFor="tipo-r" className="text-[12px] text-muted">
             {t.registrar.type}

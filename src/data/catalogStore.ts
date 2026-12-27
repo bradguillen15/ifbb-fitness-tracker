@@ -9,17 +9,18 @@ type CatalogSnapshot =
 const LOADING: CatalogSnapshot = { status: "loading" };
 
 /**
- * Fetches the catalog from GET /api/catalog once. If the request fails
- * (for example offline in the gym) the bundled copy keeps the app usable.
+ * Fetches the catalog from GET /api/catalog each time a screen that uses it opens, showing the
+ * previous one meanwhile. If the first request fails (for example offline in the gym) the bundled
+ * copy keeps the app usable.
  */
-class CatalogStore {
+export class CatalogStore {
   private snapshot: CatalogSnapshot = LOADING;
   private readonly listeners = new Set<() => void>();
-  private started = false;
+  private pending: Promise<Catalog | null> | null = null;
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
-    this.start();
+    void this.refresh();
     return () => {
       this.listeners.delete(listener);
     };
@@ -33,21 +34,27 @@ class CatalogStore {
     this.listeners.forEach((l) => l());
   }
 
-  private start() {
-    if (this.started) return;
-    this.started = true;
-    void fetch("/api/catalog")
-      .then((res) => {
-        if (!res.ok) throw new Error(`catalog ${res.status}`);
-        return res.json();
-      })
-      .then((json) => {
-        const parsed = catalogSchema.parse(json) as Catalog;
-        this.set({ status: "ready", catalog: parsed, source: "api" });
-      })
-      .catch(() => {
+  /** Resolves to the current catalog, or null when it could not be read. */
+  refresh(): Promise<Catalog | null> {
+    this.pending ??= this.fetchCatalog().finally(() => {
+      this.pending = null;
+    });
+    return this.pending;
+  }
+
+  private async fetchCatalog(): Promise<Catalog | null> {
+    try {
+      const res = await fetch("/api/catalog");
+      if (!res.ok) throw new Error(`catalog ${res.status}`);
+      const catalog = catalogSchema.parse(await res.json()) as Catalog;
+      this.set({ status: "ready", catalog, source: "api" });
+      return catalog;
+    } catch {
+      if (this.snapshot.status === "loading") {
         this.set({ status: "ready", catalog: bundledCatalog, source: "fallback" });
-      });
+      }
+      return null;
+    }
   }
 }
 

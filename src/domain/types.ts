@@ -70,6 +70,9 @@ export interface Profile {
   bodyWeights: BodyWeightEntry[];
 }
 
+/** What the profile form edits. Body weights have their own operations. */
+export type ProfileDetails = Omit<Profile, "bodyWeights">;
+
 /** Everything the guest mode keeps on the device. */
 export interface AppData {
   profile: Profile | null;

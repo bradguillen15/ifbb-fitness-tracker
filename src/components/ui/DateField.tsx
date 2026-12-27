@@ -8,6 +8,7 @@ import {
   isISODate,
   monthGrid,
   parseISODate,
+  parseTypedDate,
   shiftISODate,
   shiftMonth,
   todayISO,
@@ -20,7 +21,7 @@ interface DateFieldProps {
   /** Visible label. Omit it only when `ariaLabel` names the field. */
   label?: string;
   ariaLabel?: string;
-  /** YYYY-MM-DD. Empty until the user picks a day. */
+  /** YYYY-MM-DD. Empty while there is no valid day, so the form can report it. */
   value: string;
   onChange: (value: string) => void;
   error?: string;
@@ -63,7 +64,8 @@ export function DateField({ id, label, ariaLabel, value, onChange, error, classN
 
   // The input value stays YYYY-MM-DD (or the in-progress draft). Swapping in the locale date on blur
   // would clear a selection made on focus, so a fill would insert into the old text instead of replacing it.
-  const display = focused ? draft : value;
+  // Text that is not a date stays visible, so the user can see what to correct.
+  const display = focused ? draft : value || draft;
   const pretty = !focused && isISODate(value) ? formatDate(value, locale) : "";
   const describedBy = error ? `${id}-error` : undefined;
 
@@ -141,12 +143,12 @@ export function DateField({ id, label, ariaLabel, value, onChange, error, classN
           aria-controls={open ? panelId : undefined}
           onFocus={() => {
             setFocused(true);
-            setDraft(value);
+            setDraft(value || draft);
           }}
           onChange={(event) => {
             const next = event.target.value;
             setDraft(next);
-            if (isISODate(next)) onChange(next);
+            onChange(parseTypedDate(next) ?? "");
           }}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" && event.altKey) {

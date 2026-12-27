@@ -23,7 +23,13 @@ export function DeleteAccountSection() {
     if (pending) return;
     setPending(true);
     try {
-      await deleteAccountAction();
+      const result = await deleteAccountAction();
+      if (!result.ok) {
+        setPending(false);
+        setOpen(false);
+        toast.error(t.perfil.deleteLastAdmin);
+        return;
+      }
     } catch {
       setPending(false);
       setOpen(false);

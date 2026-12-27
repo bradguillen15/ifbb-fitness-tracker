@@ -51,6 +51,16 @@ export function isISODate(value: string): boolean {
   );
 }
 
+/** A date typed by hand: YYYY-MM-DD or day first (3/12/2026, 03-12-2026). Null when it is not a real date. */
+export function parseTypedDate(text: string): string | null {
+  const value = text.trim();
+  if (isISODate(value)) return value;
+  const match = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value);
+  if (!match) return null;
+  const iso = `${match[3]}-${match[2].padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+  return isISODate(iso) ? iso : null;
+}
+
 export interface ISODateParts {
   year: number;
   month: number;
