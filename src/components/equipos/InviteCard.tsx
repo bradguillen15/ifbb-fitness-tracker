@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { TextField } from "@/components/ui/TextField";
-import { formatDate } from "@/domain/dates";
+import { formatDate, todayISO } from "@/domain/dates";
 import { useI18n } from "@/hooks/useLocale";
 import { cancelInvitationAction, inviteMemberAction } from "@/server/actions/teams";
 import type { TeamDetail } from "@/server/data/teamsRepository";
@@ -73,7 +73,7 @@ export function InviteCard({ team }: { team: TeamDetail }) {
                 <div className="min-w-0 flex-1 py-1">
                   <p className="m-0 truncate text-[14px] font-semibold">{invitation.name}</p>
                   <p className="m-0 truncate text-[12px] text-muted">
-                    {formatDate(new Date(invitation.invitedAt).toISOString().slice(0, 10), locale)}
+                    {formatDate(todayISO(new Date(invitation.invitedAt)), locale)}
                   </p>
                 </div>
                 <button

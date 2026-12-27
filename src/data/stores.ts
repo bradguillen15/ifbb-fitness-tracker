@@ -7,7 +7,10 @@ import { AppStore } from "./store";
 const PENDING_STORE = new AppStore({
   load: () => new Promise<AppData>(() => {}),
   saveProfile: () => Promise.resolve(),
+  saveWeight: () => Promise.resolve(),
+  deleteWeight: () => Promise.resolve(),
   upsertSession: () => Promise.resolve(),
+  restoreSession: () => Promise.resolve(),
   deleteSession: () => Promise.resolve(),
 });
 

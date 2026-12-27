@@ -8,19 +8,13 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { DateField } from "@/components/ui/DateField";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { NarrowPage } from "@/components/ui/NarrowPage";
-import {
-  editWeight,
-  parseBodyWeightKg,
-  removeWeight,
-  sortWeightsAsc,
-  sortWeightsDesc,
-  upsertWeight,
-} from "@/domain/bodyWeight";
-import { formatDate, formatNumber, todayISO } from "@/domain/dates";
+import { parseBodyWeightKg, sortWeightsAsc, sortWeightsDesc } from "@/domain/bodyWeight";
+import { formatDate, formatNumber } from "@/domain/dates";
 import { MAX_BODY_WEIGHT_KG, MIN_BODY_WEIGHT_KG } from "@/domain/limits";
 import type { BodyWeightEntry, Profile } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
 import { useI18n } from "@/hooks/useLocale";
+import { useToday } from "@/hooks/useToday";
 
 const fieldClass =
   "h-11 w-full min-w-0 rounded-[10px] border border-border bg-bg px-3 text-[14px] text-text font-[inherit]";
@@ -31,10 +25,9 @@ export function PesoScreen() {
   const { store, ready, data } = useAppData();
   const profile = data.profile;
 
-  const save = async (bodyWeights: BodyWeightEntry[], message: string) => {
-    if (!profile) return;
+  const run = async (change: Promise<void>, message: string) => {
     try {
-      await store.saveProfile({ ...profile, bodyWeights });
+      await change;
       toast.success(message);
     } catch {
       toast.error(t.peso.saveFailed);
@@ -56,7 +49,11 @@ export function PesoScreen() {
           </Link>
         </section>
       ) : (
-        <WeightSection profile={profile} onSave={save} />
+        <WeightSection
+          profile={profile}
+          onSave={(entry, message, replacesDate) => run(store.saveWeight(entry, replacesDate), message)}
+          onDelete={(date) => run(store.deleteWeight(date), t.peso.deleted)}
+        />
       )}
     </NarrowPage>
   );
@@ -65,9 +62,11 @@ export function PesoScreen() {
 function WeightSection({
   profile,
   onSave,
+  onDelete,
 }: {
   profile: Profile;
-  onSave: (weights: BodyWeightEntry[], message: string) => Promise<void>;
+  onSave: (entry: BodyWeightEntry, message: string, replacesDate?: string) => Promise<void>;
+  onDelete: (date: string) => Promise<void>;
 }) {
   const { t, locale } = useI18n();
   const weights = profile.bodyWeights;
@@ -79,7 +78,7 @@ function WeightSection({
     <>
       <AddForm
         onAdd={(entry) =>
-          onSave(upsertWeight(weights, entry), weights.some((w) => w.date === entry.date) ? t.peso.updated : t.peso.saved)
+          onSave(entry, weights.some((w) => w.date === entry.date) ? t.peso.updated : t.peso.saved)
         }
       />
 
@@ -114,8 +113,8 @@ function WeightSection({
               <WeightRow
                 key={`${w.date}-${w.kg}`}
                 entry={w}
-                onEdit={(next) => onSave(editWeight(weights, w.date, next), t.peso.updated)}
-                onDelete={() => onSave(removeWeight(weights, w.date), t.peso.deleted)}
+                onEdit={(next) => onSave(next, t.peso.updated, w.date)}
+                onDelete={() => onDelete(w.date)}
               />
             ))}
           </ul>
@@ -128,7 +127,10 @@ function WeightSection({
 function AddForm({ onAdd }: { onAdd: (entry: BodyWeightEntry) => Promise<void> }) {
   const { t } = useI18n();
   const [kgInput, setKgInput] = useState("");
-  const [date, setDate] = useState(() => todayISO());
+  const today = useToday();
+  // Null until the user picks a day, so an app left open moves on to the new day.
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const date = pickedDate ?? today;
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: React.FormEvent) => {
@@ -139,6 +141,7 @@ function AddForm({ onAdd }: { onAdd: (entry: BodyWeightEntry) => Promise<void> }
     setError(null);
     await onAdd({ date, kg });
     setKgInput("");
+    setPickedDate(null);
   };
 
   return (
@@ -158,7 +161,7 @@ function AddForm({ onAdd }: { onAdd: (entry: BodyWeightEntry) => Promise<void> }
             className={`${fieldClass} tnum`}
           />
         </div>
-        <DateField id="peso-fecha" label={t.peso.date} value={date} onChange={setDate} className="px-2" />
+        <DateField id="peso-fecha" label={t.peso.date} value={date} onChange={setPickedDate} className="px-2" />
         <button type="submit" className="pressable hover-accent h-11 rounded-[10px] bg-accent px-4 font-bold text-bg">
           {t.peso.add}
         </button>

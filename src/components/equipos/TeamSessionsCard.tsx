@@ -5,10 +5,11 @@ import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DateField } from "@/components/ui/DateField";
 import { TextField } from "@/components/ui/TextField";
-import { formatDate, todayISO } from "@/domain/dates";
+import { formatDate } from "@/domain/dates";
 import { MAX_TEAM_NAME_LENGTH } from "@/domain/limits";
 import { canManageTeam } from "@/domain/teams";
 import { useI18n } from "@/hooks/useLocale";
+import { useToday } from "@/hooks/useToday";
 import { createTeamSessionAction, deleteTeamSessionAction } from "@/server/actions/teams";
 import type { TeamDetail, TeamSessionSummary } from "@/server/data/teamsRepository";
 import { usePerform } from "./usePerform";
@@ -100,7 +101,9 @@ export function TeamSessionsCard({ team, sessions }: { team: TeamDetail; session
 function NewTeamSessionForm({ team }: { team: TeamDetail }) {
   const { t } = useI18n();
   const { perform, busy } = usePerform();
-  const [date, setDate] = useState(todayISO());
+  const today = useToday();
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const date = pickedDate ?? today;
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -127,7 +130,7 @@ function NewTeamSessionForm({ team }: { team: TeamDetail }) {
         id="equipo-sesion-fecha"
         label={t.teams.sessionDate}
         value={date}
-        onChange={setDate}
+        onChange={setPickedDate}
         error={error ?? undefined}
       />
       <TextField

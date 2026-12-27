@@ -22,6 +22,7 @@ import type { CategoryId, Session } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
 import { useAuth } from "@/hooks/useAuth";
 import { useSessionTeamLinks } from "@/hooks/useSessionTeamLinks";
+import { linkSessionAction } from "@/server/actions/teams";
 import type { SessionTeamLink } from "@/server/data/teamsRepository";
 import { useI18n } from "@/hooks/useLocale";
 import { ProgressSummary } from "./ProgressSummary";
@@ -74,7 +75,21 @@ export function HistorialScreen() {
 
   const effectiveOpen = openId === undefined ? (rows[0]?.id ?? null) : openId;
 
+  const undo = async (session: Session, teamSessionId: string | undefined) => {
+    try {
+      await store.restoreSession(session);
+    } catch {
+      toast.error(t.historial.undoFailed);
+      return;
+    }
+    // Deleting the session also removed its team association.
+    if (!teamSessionId) return;
+    const linked = await linkSessionAction({ sessionId: session.id, teamSessionId }).catch(() => null);
+    if (!linked?.ok) toast.error(t.teams.formLinkFailed);
+  };
+
   const remove = async (session: Session) => {
+    const teamSessionId = teamLinks.get(session.id)?.teamSessionId;
     try {
       await store.deleteSession(session.id);
     } catch {
@@ -85,8 +100,7 @@ export function HistorialScreen() {
       duration: 6000,
       action: {
         label: t.historial.undo,
-        onClick: () =>
-          void store.upsertSession(session).catch(() => toast.error(t.historial.undoFailed)),
+        onClick: () => void undo(session, teamSessionId),
       },
     });
   };

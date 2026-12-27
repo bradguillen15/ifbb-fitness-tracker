@@ -2,9 +2,10 @@
 
 import { z } from "zod";
 import { auth } from "@/auth";
-import { profileSchema, sessionSchema } from "@/data/schema";
+import { bodyWeightSchema, profileDetailsSchema, profileSchema, saveWeightSchema, sessionSchema } from "@/data/schema";
 import { getDb } from "@/db/client";
 import type { AppData } from "@/domain/types";
+import { LastAdminError } from "@/server/admin/errors";
 import {
   DbRepository,
   MAX_UPLOAD_SESSIONS,
@@ -30,18 +31,34 @@ const uploadSchema = z.object({
   profile: profileSchema.pick({ sex: true, mainCategory: true, heightCm: true }).nullable().optional(),
 });
 
+export type DeleteAccountResult = { ok: true } | { ok: false; error: "last_admin" };
+
 export async function loadDataAction(): Promise<AppData> {
   return (await repository()).load();
 }
 
 export async function saveProfileAction(input: unknown): Promise<void> {
-  const profile = profileSchema.parse(input);
+  const profile = profileDetailsSchema.parse(input);
   await (await repository()).saveProfile(profile);
+}
+
+export async function saveWeightAction(input: unknown): Promise<void> {
+  const { entry, replacesDate } = saveWeightSchema.parse(input);
+  await (await repository()).saveWeight(entry, replacesDate);
+}
+
+export async function deleteWeightAction(date: unknown): Promise<void> {
+  await (await repository()).deleteWeight(bodyWeightSchema.shape.date.parse(date));
 }
 
 export async function upsertSessionAction(input: unknown): Promise<void> {
   const session = sessionSchema.parse(input);
   await (await repository()).upsertSession(session);
+}
+
+export async function restoreSessionAction(input: unknown): Promise<void> {
+  const session = sessionSchema.parse(input);
+  await (await repository()).restoreSession(session);
 }
 
 export async function deleteSessionAction(id: unknown): Promise<void> {
@@ -54,6 +71,13 @@ export async function uploadGuestDataAction(input: unknown): Promise<GuestUpload
 }
 
 /** Deletes the signed-in user's account and data. The target is always the session user. */
-export async function deleteAccountAction(): Promise<void> {
-  await (await repository()).deleteAccount();
+export async function deleteAccountAction(): Promise<DeleteAccountResult> {
+  try {
+    await (await repository()).deleteAccount();
+    return { ok: true };
+  } catch (error) {
+    // Returned, not thrown: production builds hide the message of a thrown error.
+    if (error instanceof LastAdminError) return { ok: false, error: "last_admin" };
+    throw error;
+  }
 }

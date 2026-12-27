@@ -9,8 +9,8 @@ import { CategoryPills } from "@/components/ui/CategoryPills";
 import { LoadingBlock } from "@/components/ui/LoadingBlock";
 import { FORM_CARD_CLASS, NarrowPage } from "@/components/ui/NarrowPage";
 import { SexPicker } from "@/components/ui/SexPicker";
-import { MAX_HEIGHT_CM, MIN_HEIGHT_CM } from "@/domain/limits";
-import type { CategoryId, Profile, Sex } from "@/domain/types";
+import { MAX_HEIGHT_CM, MAX_PROFILE_NAME_LENGTH, MIN_HEIGHT_CM } from "@/domain/limits";
+import type { CategoryId, Profile, ProfileDetails, Sex } from "@/domain/types";
 import { useAppData } from "@/hooks/useAppData";
 import { useI18n } from "@/hooks/useLocale";
 
@@ -54,7 +54,7 @@ function ProfileForm({
   onSave,
 }: {
   profile: Profile | null;
-  onSave: (profile: Profile) => Promise<void>;
+  onSave: (profile: ProfileDetails) => Promise<void>;
 }) {
   const { t } = useI18n();
   const [name, setName] = useState(profile?.name ?? "");
@@ -81,7 +81,6 @@ function ProfileForm({
         sex,
         mainCategory,
         ...(heightCm === null ? {} : { heightCm }),
-        bodyWeights: profile?.bodyWeights ?? [],
       });
       toast.success(t.perfil.saved);
     } catch {
@@ -98,6 +97,7 @@ function ProfileForm({
         <input
           id="nombre-p"
           value={name}
+          maxLength={MAX_PROFILE_NAME_LENGTH}
           onChange={(e) => setName(e.target.value)}
           autoComplete="name"
           className={fieldClass}

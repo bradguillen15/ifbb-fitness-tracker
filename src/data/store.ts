@@ -1,4 +1,5 @@
-import { EMPTY_APP_DATA, type AppData, type Profile, type Session } from "@/domain/types";
+import { editWeight, removeWeight } from "@/domain/bodyWeight";
+import { EMPTY_APP_DATA, type AppData, type BodyWeightEntry, type ProfileDetails, type Session } from "@/domain/types";
 import type { Repository } from "./repository";
 
 export type StoreSnapshot =
@@ -70,13 +71,46 @@ export class AppStore {
     this.set({ status: "ready", data: change(this.current()) });
   }
 
-  async saveProfile(profile: Profile) {
-    this.mutate((d) => ({ ...d, profile }));
-    await this.persist(() => this.repository.saveProfile(profile));
+  /**
+   * Not optimistic: the profile forms remount when the stored profile changes, so publishing it
+   * before the write succeeds would drop the typed values and the error message. A failure needs no
+   * rollback for the same reason.
+   */
+  async saveProfile(profile: ProfileDetails) {
+    await this.repository.saveProfile(profile);
+    this.mutate((d) => ({ ...d, profile: { ...profile, bodyWeights: d.profile?.bodyWeights ?? [] } }));
+  }
+
+  /** Adds or replaces the weight of a date; `replacesDate` is its previous date when it moves. */
+  async saveWeight(entry: BodyWeightEntry, replacesDate: string = entry.date) {
+    this.mutateWeights((weights) => editWeight(weights, replacesDate, entry));
+    await this.persist(() => this.repository.saveWeight(entry, replacesDate));
+  }
+
+  async deleteWeight(date: string) {
+    this.mutateWeights((weights) => removeWeight(weights, date));
+    await this.persist(() => this.repository.deleteWeight(date));
+  }
+
+  private mutateWeights(change: (weights: BodyWeightEntry[]) => BodyWeightEntry[]) {
+    this.mutate((d) =>
+      d.profile ? { ...d, profile: { ...d.profile, bodyWeights: change(d.profile.bodyWeights) } } : d,
+    );
   }
 
   /** Insert or replace a session by id. */
   async upsertSession(session: Session) {
+    this.putSession(session);
+    await this.persist(() => this.repository.upsertSession(session));
+  }
+
+  /** Undo of a deletion. */
+  async restoreSession(session: Session) {
+    this.putSession(session);
+    await this.persist(() => this.repository.restoreSession(session));
+  }
+
+  private putSession(session: Session) {
     this.mutate((d) => {
       const exists = d.sessions.some((s) => s.id === session.id);
       return {
@@ -86,7 +120,6 @@ export class AppStore {
           : [...d.sessions, session],
       };
     });
-    await this.persist(() => this.repository.upsertSession(session));
   }
 
   async deleteSession(id: string) {

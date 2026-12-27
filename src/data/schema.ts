@@ -4,6 +4,7 @@ import { isISODate } from "@/domain/dates";
 import {
   MAX_EXERCISE_NAME_LENGTH,
   MAX_HEIGHT_CM,
+  MAX_PROFILE_NAME_LENGTH,
   MAX_REPS,
   MAX_WEIGHT_KG,
   MIN_HEIGHT_CM,
@@ -34,18 +35,34 @@ export const sessionSchema = z.object({
   notes: z.string().max(1000),
 });
 
+export const bodyWeightSchema = z.object({ date: isoDate, kg: z.number().positive().max(MAX_WEIGHT_KG) });
+
 export const profileSchema = z.object({
   // Empty for guests, whose profile has no name.
-  name: z.string().max(60),
+  name: z.string().max(MAX_PROFILE_NAME_LENGTH),
   sex: z.enum(SEXES),
   mainCategory: categoryId,
   heightCm: z.number().min(MIN_HEIGHT_CM).max(MAX_HEIGHT_CM).optional(),
-  bodyWeights: z.array(z.object({ date: isoDate, kg: z.number().positive().max(MAX_WEIGHT_KG) })),
+  bodyWeights: z.array(bodyWeightSchema),
 });
+
+export const profileDetailsSchema = profileSchema.omit({ bodyWeights: true });
+
+export const saveWeightSchema = z.object({ entry: bodyWeightSchema, replacesDate: isoDate.optional() });
 
 export const appDataSchema = z.object({
   profile: profileSchema.nullable(),
   sessions: z.array(sessionSchema),
+});
+
+/**
+ * Guest data as found in the browser. Older versions could store a longer name, which must be
+ * shortened here: rejecting it would hide every session.
+ */
+export const storedAppDataSchema = appDataSchema.extend({
+  profile: profileSchema
+    .extend({ name: z.string().transform((name) => name.slice(0, MAX_PROFILE_NAME_LENGTH)) })
+    .nullable(),
 });
 
 export const catalogSchema = z.object({
